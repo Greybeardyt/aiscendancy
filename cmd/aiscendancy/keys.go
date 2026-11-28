@@ -26,6 +26,10 @@ var keysButton = rect{screenW - 28, screenH - 28, screenW - 4, screenH - 4}
 // swap it to fake a key.
 var keyJustPressed = inpututil.IsKeyJustPressed
 
+// keyPressed is ebiten.IsKeyPressed behind a seam: the tests swap it to
+// fake a hold (Space's auto-repeat).
+var keyPressed = ebiten.IsKeyPressed
+
 type keyRow struct{ keys, what string }
 
 type keySection struct {
@@ -46,96 +50,105 @@ const (
 	keysPopups     = "Popups"
 )
 
-var keyTable = []keySection{
-	{keysEverywhere, []keyRow{
-		{"Space, mouse forward", "end the day (warns if combat waits);"},
-		{"", "skip a replay; next round in combat"},
-		{"Esc, mouse back", "back, cancel; last screen: quit"},
-		{"Tab", "log"},
-		{"S", "species (not in design, negotiation)"},
-		{"H", "stats: the history's graphs"},
-		{"F1, ? (bottom right)", "this help"},
-		{"F2", "settings: music, volumes (saved in the config file)"},
-		{"F3", "music on / off"},
-		{"F5 / F9", "quick save / load"},
-		{"F12", "screenshot"},
-		{"wheel", "scroll lists, zoom 3D views"},
-	}},
-	{keysStarmap, []keyRow{
-		{"drag", "rotate"},
-		{"wheel", "zoom"},
-		{"arrows", "pan"},
-		{"click a star", "its system"},
-		{"Navigate…: click a star", "send the ship; right click: cancel"},
-		{"L", "lanes on / off"},
-		{"R", "reset camera"},
-	}},
-	{keysSystem, []keyRow{
-		{"drag", "rotate"},
-		{"wheel", "zoom; over the lists, scroll"},
-		{"arrows", "pan"},
-		{"G / E", "grid / elevation lines"},
-		{"R", "reset camera"},
-		{"click", "select; a selected planet: open"},
-		{"ship: click", "ship selected: send it to a planet, lane end"},
-		{"ship: click nothing", "ship selected: height step; click: go"},
-		{"right click", "end the step or aim, deselect"},
-		{"X", "cancel the order (the panel's Stop)"},
-		{"N", "navigate: any system (the panel's Navigate…)"},
-		{"M", "repeat the move"},
-		{"A", "auto: every ordered ship"},
-		{"F", "fire at the hovered ship"},
-		{"click a weapon tile", "aim, then click the target"},
-		{"D", "shields on / off"},
-		{"Esc", "as right click; none left: back"},
-	}},
-	{keysPlanet, []keyRow{
-		{"click", "build, a structure's or ship's dialog"},
-		{"click the project panel", "build on several squares"},
-		{"right click, Esc", "close the picker; end placing"},
-		{"click outside, Esc", "close a dialog"},
-	}},
-	{keysResearch, []keyRow{
-		{"drag, arrows", "turn; move along the tree"},
-		{"wheel / R", "zoom / the topic (Select current)"},
-		{"click / T, Table, Tree", "study / table or tree"},
-	}},
-	{keysDesign, []keyRow{
-		{"click a part", "add it"},
-		{"right click a slot", "remove its part"},
-		{"click the hull", "next hull"},
-		{"F2, click the title", "edit the name"},
-		{"Backspace", "erase"},
-		{"Enter", "build (shipyard); end the edit"},
-		{"S", "save as template"},
-	}},
-	{keysLists, []keyRow{
-		{"Up / Down", "a line"},
-		{"PgUp / PgDn", "a page"},
-		{"Home", "top"},
-		{"click, right click", "go to the planet, ship, line"},
-		{"click outside the log", "close it"},
-		{"click a save", "save there / load it"},
-		{"hover a save", "its map and graphs"},
-		{"click a series", "graph it (stats)"},
-	}},
-	{keysSpecies, []keyRow{
-		{"click a row", "talk to that species"},
-		{"Up / Down", "scroll"},
-		{"click a line", "say it (negotiation)"},
-	}},
-	{keysPopups, []keyRow{
-		{"Enter, Esc, mouse back", "close (OK)"},
-		{"R", "research (discovery)"},
-		{"G", "go to the system (exploration)"},
-		{"T", "talk (first contact, proposal)"},
-		{"A / R", "accept / refuse (proposal)"},
-		{"Enter, Y / Esc, N", "yes / no"},
-		{"click a star's line", "its system (day's end warning)"},
-		{"Space", "nothing: close the popup first"},
-		{"any key, click", "skip the intro"},
-	}},
+func keyTableFor(km keymap) []keySection {
+	k := func(id bindID) string { return keyLabel(km[id]) }
+	return []keySection{
+		{keysEverywhere, []keyRow{
+			{k(bindEndDay) + ", mouse forward", "end the day (warns if combat waits);"},
+			{"", "skip a replay; next round in combat"},
+			{k(bindEndDay) + " (hold)", "keep ending days until an event"},
+			{k(bindBack) + ", mouse back", "back, cancel; galaxy/system: menu; other screens: back"},
+			{k(bindLog), "log"},
+			{k(bindPlanets) + " / " + k(bindShips) + " / " + k(bindResearch), "planets / ships / research"},
+			{k(bindSpecies), "species (not in design, negotiation)"},
+			{k(bindGalaxy), "galaxy map; starmap: last system"},
+			{k(bindStats), "stats: the history's graphs"},
+			{k(bindHelp) + ", ? (bottom right)", "this help"},
+			{k(bindSettings), "settings: sound, video and controls"},
+			{k(bindMusic), "music on / off"},
+			{k(bindQuickSave) + " / " + k(bindQuickLoad), "quick save / load"},
+			{k(bindFullscreen) + " / " + k(bindScreenshot), "fullscreen / screenshot"},
+			{"wheel", "scroll lists, zoom 3D views"},
+		}},
+		{keysStarmap, []keyRow{
+			{"drag", "rotate"},
+			{"wheel", "zoom"},
+			{"arrows", "pan"},
+			{"click a star", "its system"},
+			{"Navigate…: click a star", "send the ship; right click: cancel"},
+			{k(bindLanes), "lanes on / off"},
+			{k(bindResetCam), "reset camera"},
+		}},
+		{keysSystem, []keyRow{
+			{"drag", "rotate"},
+			{"wheel", "zoom; over the lists, scroll"},
+			{"arrows", "pan"},
+			{k(bindGrid) + " / " + k(bindElevation), "grid / elevation lines"},
+			{k(bindResetCam), "reset camera"},
+			{"click", "select; a selected planet: open"},
+			{"Ctrl / Shift+click", "list: add or remove / select the range"},
+			{"ship: click", "send every selected ship to a planet, lane end"},
+			{"ship: click nothing", "ship selected: height step; click: go"},
+			{"right click", "end the step or aim, deselect"},
+			{k(bindCancelOrder), "cancel the order (the panel's Stop)"},
+			{k(bindNavigate), "navigate: any system (the panel's Navigate…)"},
+			{k(bindAuto), "auto: every ordered ship"},
+			{k(bindFire), "fire at the hovered ship"},
+			{"click a weapon tile", "aim, then click the target"},
+			{k(bindShields), "shields on / off"},
+			{k(bindBack), "as right click; none left: menu"},
+		}},
+		{keysPlanet, []keyRow{
+			{"click", "build, a structure's or ship's dialog"},
+			{"click the project panel", "build on several squares"},
+			{"right click, Esc", "close the picker; end placing"},
+			{"click outside, Esc", "close a dialog"},
+		}},
+		{keysResearch, []keyRow{
+			{"drag, arrows", "turn; move along the tree"},
+			{"wheel / " + k(bindResCurrent), "zoom / the topic (Select current)"},
+			{"click / " + k(bindTreeTable) + " / Ctrl+click", "study / table or tree / queue a chain"},
+		}},
+		{keysDesign, []keyRow{
+			{"click a part", "add it"},
+			{"right click a slot", "remove its part"},
+			{"click the hull", "next hull"},
+			{"F2, click the title", "edit the name"},
+			{"Backspace", "erase"},
+			{"Enter", "build (shipyard); end the edit"},
+			{"S", "save as template"},
+		}},
+		{keysLists, []keyRow{
+			{"Up / Down", "a line"},
+			{"PgUp / PgDn", "a page"},
+			{"Home", "top"},
+			{"click, right click", "go to the planet, ship, line"},
+			{"Ctrl, Shift, " + k(bindNavigate) + ", 1-9", "fleet: add, range, send; save / recall"},
+			{"click outside the log", "close it"},
+			{"click a save", "select it; Load or double-click plays"},
+			{"Delete", "the selected save, after a confirm"},
+			{"click a series", "graph it (stats)"},
+		}},
+		{keysSpecies, []keyRow{
+			{"click a row", "talk to that species"},
+			{"Up / Down", "scroll"},
+			{"click a line", "say it (negotiation)"},
+		}},
+		{keysPopups, []keyRow{
+			{"Enter, Esc, mouse back", "close (OK)"},
+			{"R", "research (discovery)"},
+			{"G", "go to the system (exploration)"},
+			{"T", "talk (first contact, proposal)"},
+			{"A / R", "accept / refuse (proposal)"},
+			{"Enter, Y / Esc, N", "yes / no"},
+			{"click a star's line", "its system (day's end warning)"},
+			{"Space", "nothing: close the popup first"},
+			{"any key, click", "skip the intro"},
+		}},
+	}
 }
+
+func (a *app) keyTable() []keySection { return keyTableFor(a.keymap()) }
 
 // keysInput is the overlay's input, without Ebiten: F1 or button (a left
 // press in keysButton) opens it; up, it takes the tick (true), closing on
@@ -192,20 +205,22 @@ const (
 	keysX0   = 40
 	keysX1   = 660
 	keysWhat = 250
-	keysBot  = screenH - 10 // the "?" button sits right of any text
 )
+
+// keysBot is just above the "?" button; applyLayout keeps it at screenH − 10.
+var keysBot = screenH - 10
 
 // drawKeys paints the dimmed backdrop and keyTable over the frame, the
 // current section bright, the others dim.
 func (a *app) drawKeys(frame *ebiten.Image) {
-	vector.FillRect(frame, 0, 0, screenW, screenH, color.RGBA{0, 0, 0, 216}, false)
+	vector.FillRect(frame, 0, 0, float32(screenW), float32(screenH), color.RGBA{0, 0, 0, 216}, false)
 	lh := bigFace.Size * 1.25
 	ui.Print(frame, "Keys   (F1, Esc or a click: close)", bigFace, keysX0, keysTop, footColour)
 	cur := a.keysSection()
 	x, y := float64(keysX0), keysTop+2*lh
-	for _, sec := range keyTable {
+	for _, sec := range a.keyTable() {
 		h := float64(len(sec.rows)+1) * lh
-		if y+h > keysBot && x == keysX0 {
+		if y+h > float64(keysBot) && x == keysX0 {
 			x, y = keysX1, keysTop+2*lh
 		}
 		title, keys, what := textColour, dim(textColour, 0.6), dim(textColour, 0.6)

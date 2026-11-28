@@ -222,7 +222,7 @@ func (s *statsScreen) click(x, y float64) {
 
 func (s *statsScreen) Update(a *app) error {
 	x, y := a.mouse()
-	if onSpeciesKey(a, inpututil.IsKeyJustPressed(ebiten.KeyS)) {
+	if onSpeciesKey(a, a.bindDown(bindSpecies)) {
 		return nil
 	}
 	s.btn = statsButtonAt(x, y)
@@ -235,6 +235,7 @@ func (s *statsScreen) Update(a *app) error {
 
 // toggleStats pops the Stats screen when on top, else pushes it.
 func (a *app) toggleStats() error {
+	a.uiClick()
 	if _, ok := a.top().(*statsScreen); ok {
 		return a.pop()
 	}

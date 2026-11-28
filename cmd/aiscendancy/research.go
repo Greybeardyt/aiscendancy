@@ -34,10 +34,12 @@ const resCurrentLabel = "Select current"
 
 // Native px.
 const (
-	resTitle = 242 * zoom // the x the title is centred on
-	resPicY  = 60 * zoom  // from the box's top to the text under the picture
-	resBank  = "restree"
+	resPicY = 60 * zoom // from the box's top to the text under the picture
+	resBank = "restree"
 )
+
+// resTitle is the x the title is centred on; applyLayout recentres it.
+var resTitle = float64(242 * zoom)
 
 var titleColour = color.RGBA{90, 220, 120, 255}
 
@@ -55,21 +57,37 @@ func pick(e *game.Empire, t game.Tech) error {
 	return e.Study(t)
 }
 
-// detail is the right box's text for t: the name (line 0), then
-// "Researched" once known, else the days its remaining cost takes at
-// today's rate: no points shown, as vague as the original. The
-// prerequisites show in the tree, the unlock rows follow unannounced.
+// detail is the right box's text for t: the name (line 0), then a
+// status line (researched, or the cost in points and the days at today's
+// rate, "locked" when the prerequisites are still missing), then the
+// prerequisite names when it has some. The unlock rows follow.
 func detail(r *game.Research, t game.Tech, rate int) []string {
 	out := []string{t.String()}
-	switch d := r.Days(t, rate); {
+	switch {
 	case r.Known[t]:
 		out = append(out, "Researched")
-	case d < 0:
-		out = append(out, "never: no research")
-	case d == 1:
-		out = append(out, "1 day remaining")
 	default:
-		out = append(out, fmt.Sprintf("%d days remaining", d))
+		line := fmt.Sprintf("%d points", r.Cost(t))
+		if r.Progress[t] > 0 {
+			line = fmt.Sprintf("%d / %d points", r.Progress[t], r.Cost(t))
+		}
+		switch d := r.Days(t, rate); {
+		case d < 0:
+			line += ", no research"
+		case r.Known[t]:
+		case r.CanStudy(t) || r.Topic == t || r.Progress[t] > 0:
+			if d == 1 {
+				line += ", 1 day"
+			} else {
+				line += fmt.Sprintf(", %d days", d)
+			}
+		default:
+			line += ", locked"
+		}
+		out = append(out, line)
+	}
+	if req := reqNames(t); req != "" {
+		out = append(out, "Needs "+req)
 	}
 	return out
 }
@@ -185,6 +203,8 @@ type researchScreen struct {
 	// looked at, the zoom (Focal, 0 resFocal), the drag over the area.
 	yaw, yc, focal float64
 	drag           drag
+	table          bool // the list of every tech (T toggles the tree)
+	tableOff       int  // rows scrolled in the table
 }
 
 func newResearchScreen() *researchScreen {
@@ -217,32 +237,57 @@ func (s *researchScreen) selectCurrent(r *game.Research) {
 	s.centre(r)
 }
 
-// click is a click on tech t (ok false: on none): a studiable tech
-// becomes the topic, any other is selected to read in the right box
-// while the cursor goes there (a known tech's unlocks and their
-// help without touching the topic); on none, the selection drops.
-func (s *researchScreen) click(e *game.Empire, t game.Tech, ok bool) {
+// click is a click on tech t (ok false: on none): Ctrl+click queues or
+// removes it (and its missing prerequisites); a studiable tech becomes
+// the topic, any other is selected to read in the right box (a known
+// or locked tech's cost, prerequisites and unlocks without touching
+// the topic); on none, the selection drops.
+func (s *researchScreen) click(a *app, t game.Tech, ok bool) {
+	if ok && ctrlDown() && t < game.NumTechs && !a.e.Research.Known[t] {
+		a.toggleQueue(t)
+		s.sel = t
+		a.uiClick()
+		return
+	}
 	s.sel = game.NoTech
 	switch {
 	case !ok:
-	case e.Research.CanStudy(t):
-		if err := pick(e, t); err != nil {
+	case a.e.Research.CanStudy(t):
+		if err := pick(a.e, t); err != nil {
 			s.msg, s.msgUntil = err.Error(), s.tick+120 // two seconds at 60 ticks
+		} else {
+			a.uiOK()
 		}
 	default:
 		s.sel = t
+		a.uiClick()
 	}
 }
 
 func (s *researchScreen) Update(a *app) error {
 	s.tick++
-	if onSpeciesKey(a, keyJustPressed(ebiten.KeyS)) {
+	if onSpeciesKey(a, a.bindDown(bindSpecies)) {
 		return nil
 	}
 	x, y := a.mouse()
 	press := inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft)
-	if press && resCurrent.has(x, y) || keyJustPressed(ebiten.KeyR) {
+	s.handleQueueKeys(a)
+	if a.bindDown(bindTreeTable) {
+		s.table = !s.table
+		a.uiClick()
+		return nil
+	}
+	if press && resCurrent.has(x, y) || a.bindDown(bindResCurrent) {
+		a.uiClick()
 		s.selectCurrent(a.e.Research)
+		return nil
+	}
+	if s.handleQueueClick(a, x, y, press) {
+		press = false
+	}
+	_, wy := ebiten.Wheel()
+	if s.table {
+		s.tableInput(a, x, y, press, wy)
 		return nil
 	}
 	key := func(k ebiten.Key) float64 {
@@ -251,7 +296,6 @@ func (s *researchScreen) Update(a *app) error {
 		}
 		return 0
 	}
-	_, wy := ebiten.Wheel()
 	s.treeInput(a, x, y, press, inpututil.IsMouseButtonJustReleased(ebiten.MouseButtonLeft),
 		ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft), wy,
 		key(ebiten.KeyArrowRight)-key(ebiten.KeyArrowLeft), key(ebiten.KeyArrowDown)-key(ebiten.KeyArrowUp))
@@ -281,10 +325,12 @@ func (s *researchScreen) hoverAt(a *app, x, y float64) (game.Tech, bool) {
 // picture and unlock icons.
 func (s *researchScreen) Render(a *app, sc *ebiten.Image) {
 	sc.Fill(color.Black)
-	drawSprite(sc, a.spr("20res.tmp", 0), 0, 0)
+	drawSplitChrome(sc, a.spr("20res.tmp", 0), resChromeSplit, resArea.Y0, resArea.Y1)
 	fillRect(sc, resArea)
 	fillRect(sc, resBox)
-	s.drawTree(a, sc)
+	if !s.table {
+		s.drawTree(a, sc)
+	}
 	drawNewsBox(sc, resCurrent)
 	if t := s.shown(a.e.Research); t < game.NumTechs {
 		drawSprite(sc, a.spr(resBank, int(t)), float64(resBox.X0+zoom*74), float64(resBox.Y0+zoom*30))
@@ -306,6 +352,12 @@ func (s *researchScreen) Text(a *app, frame *ebiten.Image) {
 	r, rate := a.e.Research, a.e.ResearchRate()
 	title := a.e.Species.String() + " Knowledge"
 	ui.Print(frame, title, bigFace, resTitle-ui.Width(title, bigFace)/2, 12*zoom, titleColour)
+	if s.table {
+		s.drawTable(a, frame)
+	} else {
+		s.drawTreeNames(a, frame)
+	}
+	a.drawQueueStrip(frame, s.sel, s.hover)
 
 	// The right box: the detail (or the no-topic hint), then the error.
 	bx := float64(resBox.X0 + padX)
@@ -319,7 +371,7 @@ func (s *researchScreen) Text(a *app, frame *ebiten.Image) {
 		d := detail(r, t, rate)
 		head, body = d[0], d[1:]
 	} else {
-		head, body = "no topic", []string{"click an available tech", "", "Esc back"}
+		head, body = "no topic", []string{"click an available tech", "Ctrl+click queues a chain", "Esc back"}
 	}
 	// The name centred under the picture: green once known (the topic
 	// never is), else white.

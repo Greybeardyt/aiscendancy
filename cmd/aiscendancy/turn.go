@@ -25,8 +25,10 @@ func turnButton(x, y float64) int {
 func (a *app) pressTurn(b int) bool {
 	switch b {
 	case nextButton:
+		a.uiClick()
 		a.askDay(a.nextDay)
 	case skipButton:
+		a.uiClick()
 		a.askDay(a.skipDays)
 	case logButton:
 		a.toggleLog() // never quits: the log is never the last screen

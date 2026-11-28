@@ -33,10 +33,14 @@ func (a *app) askDay(then func()) {
 }
 
 // nextDay is one day's end, reported (the starmap's next-day button,
-// Space).
+// Space). An event locks a held Space (holdSpace) until it is released.
 func (a *app) nextDay() {
-	a.report(a.endDay())
+	ev := a.endDay()
+	a.report(ev)
 	a.saveLast()
+	if len(ev) > 0 {
+		a.spaceHoldLock = true
+	}
 }
 
 // skipDays is Skip: days until an event (runUntilEvent), reported.
@@ -50,7 +54,7 @@ func (a *app) skipDays() {
 // as many as fit above the answers, the last line "and N more" when
 // they do not all fit.
 func (a *app) warnPrompt() (prompt, []int) {
-	box, _, _ := quitPrompt.rects()
+	box := dlgBox
 	n := (dlgBar.Y0 - box.Y0 - dlgTitleY - int(bigFace.Size)) / (zoom * promptLineH) // lines past the first
 	st := a.warn.stars
 	more := ""
@@ -123,4 +127,75 @@ func (a *app) drawWarn(frame *ebiten.Image) {
 		hot = -1
 	}
 	p.drawHot(a, frame, hot)
+}
+
+// Space held on a screen where it ends the day keeps asking nextDay,
+// stopping on the same news skipDays would (an event, the warning, a
+// popup). A tap still ends one day (space); the hold waits spaceHoldDelay
+// after that press, then one day every spaceHoldRate ticks. After a stop
+// it does not resume until Space is released and pressed again.
+
+// spaceHoldDelay is ticks Space must stay down, after the tap's day,
+// before another day ends (~300ms at 60 TPS).
+const spaceHoldDelay = 18
+
+// spaceHoldRate is ticks between auto-days once the hold is running
+// (~133ms at 60 TPS).
+const spaceHoldRate = 8
+
+// spaceModal is a popup, prompt or overlay that swallows Space: a hold
+// stops at once, as Update already routes those first on later ticks.
+func (a *app) spaceModal() bool {
+	return a.keysUp || a.setUp != nil || a.quitting || a.warn != nil || a.ending() ||
+		a.discovering() || a.exploring() || a.reporting() || a.contacting() ||
+		a.proposing() || a.charging() || a.winning()
+}
+
+// spaceRepeats is whether a held Space may end days here: the normal
+// map-canvas screens, and any other where Space's binding is the day's
+// end, not a replay skip or the next combat round.
+func (a *app) spaceRepeats() bool {
+	if !a.inGame() {
+		return false
+	}
+	v, ok := a.top().(*systemScreen)
+	if ok && (v.replay != nil || v.inCombat(a)) {
+		return false
+	}
+	return true
+}
+
+// holdSpace is the auto-repeat: armed while Space is down on a screen
+// where it ends the day, fired after spaceHoldDelay, then every
+// spaceHoldRate, locked on an event, a popup, the warning or defeat.
+func (a *app) holdSpace() {
+	if !a.bindHeld(bindEndDay) {
+		a.spaceHoldFrom = 0
+		a.spaceHoldDue = 0
+		a.spaceHoldLock = false
+		return
+	}
+	if a.spaceHoldLock {
+		return
+	}
+	if a.spaceModal() || a.over() {
+		a.spaceHoldLock = true
+		return
+	}
+	if !a.spaceRepeats() {
+		return
+	}
+	if a.spaceHoldFrom == 0 {
+		a.spaceHoldFrom = a.tick
+		a.spaceHoldDue = a.tick + spaceHoldDelay
+		return
+	}
+	if a.tick < a.spaceHoldDue {
+		return
+	}
+	a.askDay(a.nextDay)
+	a.spaceHoldDue = a.tick + spaceHoldRate
+	if a.spaceModal() || a.over() {
+		a.spaceHoldLock = true
+	}
 }

@@ -132,11 +132,15 @@ func ngCamera() cam.Camera {
 	return c
 }
 
-// ngFace is the species list's, sized to fill its box: 21 lines of
-// ngPitch = 630 of the list's 656 px.
+// ngRandomLine is the "Random" row after the 21 races. No letter hotkey
+// (R is already a view key in play): the row is click-only.
+const ngRandomLine = int(game.NumSpecies)
+
+// ngFace is the species list's. ngPitch packs the 21 races plus Random
+// into the list hole (656 px), a hair tighter than the old 21-line 30 px.
 var (
 	ngFace  = ui.Face(24)
-	ngPitch = ngFace.Size * 1.25
+	ngPitch = float64(ngList.Y1-ngList.Y0-2*padY) / float64(ngRandomLine+1)
 )
 
 // hoverColour is the hovered name's, the summary's and the labels'.
@@ -161,6 +165,7 @@ type newGameScreen struct {
 	line    int  // the hovered list line, −1 none
 	hole    int  // the hovered bottom hole, −1 none
 	onDiff  bool // the Difficulty line hovered
+	random  bool // the player species is rolled at begin, not shown here
 
 	// The preview's cluster and the (seed, density) it was rolled for.
 	cl        *game.Cluster
@@ -197,7 +202,7 @@ func colourAt(x, y float64) int {
 func (s *newGameScreen) pick(x, y float64) (line, hole int) {
 	line, hole = -1, -1
 	if ngList.has(x, y) {
-		if i := int((y - float64(ngList.Y0+padY)) / ngPitch); y >= float64(ngList.Y0+padY) && i < int(game.NumSpecies) {
+		if i := int((y - float64(ngList.Y0+padY)) / ngPitch); y >= float64(ngList.Y0+padY) && i >= 0 && i <= ngRandomLine {
 			line = i
 		}
 	}
@@ -222,41 +227,70 @@ func (s *newGameScreen) Update(a *app) error {
 // click acts on a press at (x,y).
 func (s *newGameScreen) click(a *app, x, y float64) {
 	if ngDiff.has(x, y) {
+		a.uiClick()
 		s.diff = (s.diff + 1) % bot.NumDifficulties
 		return
 	}
 	if ngPreview.has(x, y) {
+		a.uiClick()
 		s.seed = 1 + rand.Uint64N(maxSeed)
 		return
 	}
 	line, hole := s.pick(x, y)
 	if line >= 0 {
-		s.species = game.Species(line)
+		a.uiClick()
+		if line == ngRandomLine {
+			s.random = true
+		} else {
+			s.random = false
+			s.species = game.Species(line)
+		}
 	}
 	switch hole {
 	case densityHole:
+		a.uiClick()
 		s.density = (s.density + 1) % game.NumDensities
 		s.empires = min(s.empires, s.density.Stars())
 	case empiresHole:
+		a.uiClick()
 		s.empires++
 		if s.empires > maxEmpires || s.empires > s.density.Stars() {
 			s.empires = minEmpires
 		}
 	case atmosHole: // Peaceful, Neutral, Hostile, round
+		a.uiClick()
 		s.atmos = game.Peaceful + (s.atmos-game.Peaceful+1)%3
 	case colourHole:
 		if c := colourAt(x, y); c >= 0 {
+			a.uiClick()
 			s.colour = c
 		}
 	case beginHole:
+		a.uiOK()
 		s.begin(a)
 	}
 }
 
 // begin makes the game of the choices: the player's species first, a bot
 // for every other empire, a fresh starmap under the introduction.
+// rollRandomSpecies picks the player's race from every playable species
+// at Begin, from the game seed (AI seats are filled after this by
+// PickSpecies, so none are taken yet). The same seed always yields the
+// same surprise.
+func rollRandomSpecies(seed uint64) game.Species {
+	r := rand.New(rand.NewPCG(seed, 0xa1c5e1ed))
+	return game.Species(r.IntN(int(game.NumSpecies)))
+}
+
+func (s *newGameScreen) playerSpecies() game.Species {
+	if s.random {
+		return rollRandomSpecies(s.seed)
+	}
+	return s.species
+}
+
 func (s *newGameScreen) begin(a *app) {
-	g := game.NewGame(s.seed, game.PickSpecies(s.seed, s.species, s.empires), s.density)
+	g := game.NewGame(s.seed, game.PickSpecies(s.seed, s.playerSpecies(), s.empires), s.density)
 	g.SetColour(0, s.colour)
 	g.Atmosphere = s.atmos
 	a.setGame(g, 0)
@@ -283,22 +317,57 @@ func (s *newGameScreen) summaryLines() string {
 func ngLabelY(k int) float64 { return float64(ngHoles[k].Y0 + ngLabelDY) }
 
 // ngFacts are the right part's lines, cols wide, at most rows: the
-// description, a blank line, the ability, the home world if room.
-func ngFacts(in game.SpeciesInfo, cols, rows int) []string {
-	lines := strings.Split(wrap("The "+in.Name+" "+in.Description, cols), "\n")
-	lines = append(lines, "")
-	lines = append(lines, strings.Split(wrap("Ability: "+in.AbilityText, cols), "\n")...)
-	if len(lines) < rows {
-		lines = append(lines, fmt.Sprintf("Home: %s %s", sizeWords[in.HomeSize-game.MinSize], in.HomeType))
+// description, a blank line, the ability, the focus, the home world if room.
+// ngRandomFacts is the right-panel copy while Random is selected: no
+// species name, ability or home world.
+func ngRandomFacts() []string {
+	return []string{
+		"Who you'll command is a mystery",
+		"until the game begins.",
+		"One of the twenty-one species will",
+		"be chosen at random; the others",
+		"may still sit among the empires.",
 	}
-	return lines[:min(len(lines), rows)]
+}
+
+func ngFacts(in game.SpeciesInfo, cols, rows int) []string {
+	lines, _ := ngFactParts(in, cols, rows)
+	return lines
 }
 
 // ngFactsFit is ngFacts sized to the right part.
 func ngFactsFit(in game.SpeciesInfo) []string {
+	lines, _ := ngFactsFitParts(in)
+	return lines
+}
+
+// ngFactsFitParts is ngFactsFit plus the index of the first gameplay
+// line (Ability). Lines before that are flavour (the description).
+func ngFactsFitParts(in game.SpeciesInfo) (lines []string, playFrom int) {
 	cols := int(float64(ngDescX1-ngDescX0) / ui.Width("m", smallFace))
 	rows := int(float64(ngArea.Y1-ngDescY) / (smallFace.Size * 1.25))
-	return ngFacts(in, cols, rows)
+	return ngFactParts(in, cols, rows)
+}
+
+// ngFactParts is the description, a blank line, then Ability, Focus and
+// Home if room, truncated to rows. playFrom is the Ability line's index.
+func ngFactParts(in game.SpeciesInfo, cols, rows int) (lines []string, playFrom int) {
+	flavour := strings.Split(wrap("The "+in.Name+" "+in.Description, cols), "\n")
+	flavour = append(flavour, "")
+	play := strings.Split(wrap("Ability: "+in.AbilityText, cols), "\n")
+	play = append(play, strings.Split(wrap(speciesFocus(in), cols), "\n")...)
+	if len(flavour)+len(play) < rows {
+		play = append(play, fmt.Sprintf("Home: %s %s", sizeWords[in.HomeSize-game.MinSize], in.HomeType))
+	}
+	playFrom = len(flavour)
+	lines = append(flavour, play...)
+	if len(lines) > rows {
+		lines = lines[:rows]
+	}
+	if playFrom > len(lines) {
+		playFrom = len(lines)
+	}
+	return lines, playFrom
 }
 
 // Render paints the chrome, the preview and the pictures.
@@ -326,13 +395,15 @@ func (s *newGameScreen) Render(a *app, sc *ebiten.Image) {
 		drawSprite(pv, a.spr(starBank, f), math.Round(ps[i].X), math.Round(ps[i].Y))
 	}
 
-	in := s.species.Info()
 	drawSprite(sc, a.spr(ringBank, s.colour), ngPortX, ngPortY)
-	drawSprite(sc, a.spr(portraitBank, int(s.species)), ngPortX, ngPortY)
 	// Half the zoomed size: scale 1, the asset pixel for pixel.
 	half := func(bank string, frame int, x, y float64) { a.spr(bank, frame).DrawAt(sc, x, y) }
-	half("planets", int(in.HomeType)*game.MaxSize+in.HomeSize-1, ngGlobeX, ngGlobeY)
-	drawSprite(sc, a.flag(s.species, s.colour), ngFlagX, ngFlagY)
+	if !s.random {
+		in := s.species.Info()
+		drawSprite(sc, a.spr(portraitBank, int(s.species)), ngPortX, ngPortY)
+		half("planets", int(in.HomeType)*game.MaxSize+in.HomeSize-1, ngGlobeX, ngGlobeY)
+		drawSprite(sc, a.flag(s.species, s.colour), ngFlagX, ngFlagY)
+	}
 
 	at := func(hole, frame int, dim float32) {
 		var op ebiten.DrawImageOptions
@@ -345,15 +416,22 @@ func (s *newGameScreen) Render(a *app, sc *ebiten.Image) {
 	at(empiresHole, empiresFrame0+s.empires-minEmpires, 1)
 	at(atmosHole, neutralFrame+int(s.atmos), 1)
 	// The species' flag in each colour, the chosen one's 1 px edge white.
+	// Random hides the race: colour chips only, so nothing leaks.
 	for c := range game.NumColours {
 		x := ngColX0 + c*ngColDX
-		drawSprite(sc, a.flag(s.species, c), float64(x), ngColY)
+		if s.random {
+			fillRectWith(sc, rect{int(x), int(ngColY), int(x) + zoom*flagW, int(ngColY) + zoom*flagH}, colourText[c])
+		} else {
+			drawSprite(sc, a.flag(s.species, c), float64(x), ngColY)
+		}
 		if c == s.colour {
 			vector.StrokeRect(sc, float32(x)+zoom/2, ngColY+zoom/2, zoom*flagW-zoom, zoom*flagH-zoom, zoom, hoverColour, false)
 		}
 	}
 	half(ringBank, s.colour, ngBeginX, ngBeginPortY)
-	half(portraitBank, int(s.species), ngBeginX, ngBeginPortY)
+	if !s.random {
+		half(portraitBank, int(s.species), ngBeginX, ngBeginPortY)
+	}
 }
 
 // centred prints s (lines centred one by one) in r's width from native y.
@@ -378,20 +456,52 @@ func (s *newGameScreen) Text(a *app, frame *ebiten.Image) {
 	}
 	ui.Print(frame, "Bots: "+s.diff.String(), bigFace, float64(ngDiff.X0), float64(ngDiff.Y0), dc)
 
-	in := s.species.Info()
-	centreAt(frame, in.Name, bigFace, ngNameX, ngNameY, colourText[s.colour])
-	ui.Print(frame, strings.Join(ngFactsFit(in), "\n"), smallFace, ngDescX0, ngDescY, colourText[s.colour])
+	if s.random {
+		centreAt(frame, "???", bigFace, ngNameX, ngNameY, colourText[s.colour])
+		qFace := ui.Face(64)
+		centreAt(frame, "?", qFace, ngPortX, ngPortY-qFace.Size/2, colourText[s.colour])
+		bFace := ui.Face(28)
+		centreAt(frame, "?", bFace, ngBeginX, ngBeginPortY-bFace.Size/2, colourText[s.colour])
+		y := float64(ngDescY)
+		lh := smallFace.Size * 1.25
+		for _, l := range ngRandomFacts() {
+			ui.Print(frame, l, smallFace, float64(ngDescX0), y, hoverColour)
+			y += lh
+		}
+	} else {
+		in := s.species.Info()
+		centreAt(frame, in.Name, bigFace, ngNameX, ngNameY, colourText[s.colour])
+		lines, playFrom := ngFactsFitParts(in)
+		y := float64(ngDescY)
+		lh := smallFace.Size * 1.25
+		for i, l := range lines {
+			if i == playFrom {
+				y += 4 // a small gap between flavour and gameplay
+			}
+			c := colourText[s.colour]
+			if i >= playFrom {
+				c = hoverColour
+			}
+			ui.Print(frame, l, smallFace, float64(ngDescX0), y, c)
+			y += lh
+		}
+	}
 
 	centred(frame, "Player Species", bigFace, ngTitle, float64(ngTitle.Y0+ngTitle.Y1)/2-bigFace.Size/2-zoom, textColour)
-	for i := range int(game.NumSpecies) {
+	for i := 0; i <= ngRandomLine; i++ {
+		name := "Random"
+		if i < ngRandomLine {
+			name = game.Species(i).String()
+		}
 		c := textColour
+		selected := s.random && i == ngRandomLine || !s.random && i < ngRandomLine && game.Species(i) == s.species
 		switch {
-		case game.Species(i) == s.species:
+		case selected:
 			c = yellow
 		case i == s.line:
 			c = hoverColour
 		}
-		ui.Print(frame, game.Species(i).String(), ngFace, float64(ngList.X0+padX),
+		ui.Print(frame, name, ngFace, float64(ngList.X0+padX),
 			float64(ngList.Y0+padY)+float64(i)*ngPitch, c)
 	}
 

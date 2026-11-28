@@ -1,6 +1,8 @@
 package sound
 
 import (
+	"io"
+
 	"github.com/ebitengine/oto/v3"
 )
 
@@ -38,6 +40,15 @@ func (d *Device) Play(t *Track) *oto.Player { return d.PlayAt(t, d.volume) }
 // PlayAt is Play at volume (0..1) instead of the device's.
 func (d *Device) PlayAt(t *Track, volume float64) *oto.Player {
 	p := d.ctx.NewPlayer(t)
+	p.SetVolume(volume)
+	p.Play()
+	return p
+}
+
+// PlayReader is PlayAt for a raw s16le stereo stream at SampleRate
+// (a decoded voice-over, a test tone).
+func (d *Device) PlayReader(r io.Reader, volume float64) *oto.Player {
+	p := d.ctx.NewPlayer(r)
 	p.SetVolume(volume)
 	p.Play()
 	return p

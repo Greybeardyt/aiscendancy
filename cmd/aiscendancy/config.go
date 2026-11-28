@@ -13,7 +13,7 @@ import (
 
 // The config file holds standing flag values: one JSON object, written
 // by the game only at the settings panel's Done (settings.go:
-// writeConfig, its four sound keys):
+// writeConfig, its sound keys):
 //
 //	{
 //	  "game": "/home/me/dosbox/Ascend",
@@ -23,7 +23,7 @@ import (
 //
 // A key is a flag's name, its value a JSON string or a bare number or
 // bool; the command line wins. The sound keys (music, volume, music-gap,
-// sfx: the settings panel's) are flags of their own set, never on the
+// sfx, voice, intro-voiceover: the settings panel's) are flags of their own set, never on the
 // command line, so what the panel writes is what the next launch plays.
 // The default ./aiscendancy.json may be absent; a file named by -config
 // must exist.
@@ -59,6 +59,9 @@ func parseConfig(fset, file *flag.FlagSet, name string, r io.Reader) error {
 	}
 	slices.Sort(keys)
 	for _, k := range keys {
+		if k == "keys" {
+			continue // the Controls tab's bindings, loaded by loadKeymap
+		}
 		into := fset
 		if into.Lookup(k) == nil {
 			into = file

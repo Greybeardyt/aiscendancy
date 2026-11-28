@@ -22,8 +22,9 @@ import (
 	"github.com/rewk/aiscendancy/ui"
 )
 
-// The logical screen, native px; Ebiten scales it to the window.
-const screenW, screenH = 1280, 960
+// The logical screen, native px, starts 4:3 (baseW×baseH). Widescreen
+// and the window blit live in video.go; Layout returns the window size
+// and Draw scales the canvas onto it.
 
 // zoom is the original's pixel in native px (its 640x480 at x2); orig
 // writes a rect measured in original px.
@@ -69,21 +70,23 @@ type app struct {
 	planetsProjectsFirst bool
 	planetsSort          int
 	// bots[i] plays g.Empires[i]; the player's is nil unless a save holds one.
-	bots      []*bot.Bot
-	log       []logEntry // the last save.LogKeep events, oldest first
-	frame     *ebiten.Image
-	stack     []screen
-	gunTicks  map[game.Gizmo]int // each weapon's gbNN length in ticks (gunTicks, preload): a replayed shot's flight
-	sndTicks  map[string]int     // the impacts' and blasts' sounds' lengths in ticks (fxSoundTicks, preload)
-	shot      string
-	shotTaken bool
-	snapDue   bool           // a screenshot asked: taken at the next Draw
-	quitting  bool           // the quit prompt is up
-	keysUp    bool           // the F1 key help is up, over everything (keys.go)
-	setUp     *settingsPanel // the F2 settings are up (settings.go), nil none
-	endTxt    []string       // the end prompt's lines, read once
-	winTxt    []string       // the victory popup's lines, read for winFor (victoryPrompt)
-	winFor    game.Victory
+	bots       []*bot.Bot
+	log        []logEntry // the last save.LogKeep events, oldest first
+	frame      *ebiten.Image
+	quad       *ebiten.Image // 4:3 content when a screen is pillarboxed
+	winW, winH int           // last Layout window size, 0 before the first
+	stack      []screen
+	gunTicks   map[game.Gizmo]int // each weapon's gbNN length in ticks (gunTicks, preload): a replayed shot's flight
+	sndTicks   map[string]int     // the impacts' and blasts' sounds' lengths in ticks (fxSoundTicks, preload)
+	shot       string
+	shotTaken  bool
+	snapDue    bool           // a screenshot asked: taken at the next Draw
+	quitting   bool           // the quit prompt is up
+	keysUp     bool           // the F1 key help is up, over everything (keys.go)
+	setUp      *settingsPanel // the F2 settings are up (settings.go), nil none
+	endTxt     []string       // the end prompt's lines, read once
+	winTxt     []string       // the victory popup's lines, read for winFor (victoryPrompt)
+	winFor     game.Victory
 
 	discoveries []discovery    // the discovery popups waiting, the head shown
 	discTotal   int            // the queue's batch size, for "k of n"
@@ -95,10 +98,12 @@ type app struct {
 	charged     bool           // the ability popup waits (an AbilityReady of ours)
 	victory     game.Victory   // the victory popup waits (a Won of ours), NoVictory none
 
-	savePath   string          // where F5 saves and F9 loads
-	lastPath   string          // saveLast's file, the opening's Resume; "" none (tests)
-	configPath string          // where the settings' Done writes, "" nowhere (tests)
-	set        settings        // the sound settings in force (settings.go)
+	savePath   string // where F5 saves and F9 loads
+	lastPath   string // saveLast's file, the opening's Resume; "" none (tests)
+	configPath string // where the settings' Done writes, "" nowhere (tests)
+	bind       keymap // current hotkeys; bindSet false means defaults
+	bindSet    bool
+	set        settings        // sound and video settings in force (settings.go)
 	genome     *bot.Genome     // -genome: a fresh bot's (botConfig), nil the fixed policy
 	reveal     bool            // -reveal: every game set explores the whole cluster
 	journal    *journal.Writer // -journal, nil none
@@ -125,6 +130,30 @@ type app struct {
 	greeted map[*game.Empire]bool // the empires greeted this session
 
 	warn *dayWarning // the day's end warning is up (warning.go), nil none
+
+	// Space held to keep ending days (holdSpace): From is a.tick when
+	// this press was first seen, 0 none; Due is when the next auto-day
+	// may run; Lock is a hold stopped on an event, popup or warning,
+	// held Space ignored until it is released.
+	spaceHoldFrom int
+	spaceHoldDue  int
+	spaceHoldLock bool
+
+	// fleetGroups are the Ctrl+1..9 saved ship selections (session only).
+	// fleetJumpN/T time a second 1..9 press that jumps to the group.
+	fleetGroups [9][]*game.Starship
+	fleetJumpN  int
+	fleetJumpT  int
+
+	// lastSystem is the star of the last system screen entered, used by
+	// the galaxy key to go back. lastSystemSet is false until one is.
+	lastSystem    int
+	lastSystemSet bool
+
+	// resQueue is the research queue: when the current topic finishes,
+	// the next CanStudy entry starts. Known techs are dropped as they
+	// complete. Saved with the game (save.View).
+	resQueue []game.Tech
 }
 
 // logEntry is an event and the day it happened.
@@ -156,6 +185,10 @@ func newApp(a *assets.Assets, g *game.Game, player int, shot string) *app {
 // every ship (ScanAll, not saved).
 func (a *app) setGame(g *game.Game, player int) {
 	a.warn = nil
+	a.resQueue = nil
+	a.fleetGroups = [9][]*game.Starship{}
+	a.fleetJumpN, a.fleetJumpT = 0, 0
+	a.lastSystem, a.lastSystemSet = 0, false
 	a.g, a.player, a.e, a.cl = g, player, g.Empires[player], g.Cluster
 	g.SetJournal(a.journal)
 	a.e.ScanAll = a.reveal
@@ -170,7 +203,7 @@ func (a *app) setGame(g *game.Game, player int) {
 // (nil where none plays), the log.
 func (a *app) file() *save.File {
 	f := &save.File{Seed: a.g.Seed, Game: a.g, Bots: make([]*bot.State, len(a.g.Empires)),
-		View: save.View{PlanetsIdleFirst: a.planetsIdleFirst, PlanetsProjectsFirst: a.planetsProjectsFirst, PlanetsSort: a.planetsSort}}
+		View: save.View{PlanetsIdleFirst: a.planetsIdleFirst, PlanetsProjectsFirst: a.planetsProjectsFirst, PlanetsSort: a.planetsSort, ResearchQueue: slices.Clone(a.resQueue)}}
 	for i, b := range a.bots {
 		if b != nil {
 			f.Bots[i] = b.Save()
@@ -209,6 +242,10 @@ func (a *app) loadFrom(path string) error {
 	}
 	a.planetsIdleFirst, a.planetsProjectsFirst = f.View.PlanetsIdleFirst, f.View.PlanetsProjectsFirst
 	a.planetsSort = min(max(f.View.PlanetsSort, 0), sortKeys-1)
+	a.resQueue = slices.Clone(f.View.ResearchQueue)
+	a.fleetGroups = [9][]*game.Starship{}
+	a.fleetJumpN, a.fleetJumpT = 0, 0
+	a.startNextResearch()
 	return nil
 }
 
@@ -290,7 +327,10 @@ func (a *app) endDay() []game.Event {
 	if a.over() {
 		return nil
 	}
-	return a.finishDay(a.beginDay())
+	ev := a.finishDay(a.beginDay())
+	a.pruneFleetGroups()
+	a.startNextResearch()
+	return ev
 }
 
 // freed reports a Grew worth noting: its colony had no free people
@@ -359,6 +399,7 @@ func (a *app) report(evs []game.Event) {
 // toggleLog pops the log when on top, else pushes it (push keeps one log
 // in the stack).
 func (a *app) toggleLog() error {
+	a.uiClick()
 	if _, ok := a.top().(*logScreen); ok {
 		return a.pop()
 	}
@@ -428,10 +469,62 @@ func (a *app) pop() error {
 	return nil
 }
 
-// mouse is the cursor in native px.
+// goGalaxy shows the galaxy map: the existing starmap already in the
+// stack (everything above it dropped, so its camera stays), else a
+// fresh one. Navigate-mode maps are left alone.
+func (a *app) goGalaxy() error {
+	if a.g == nil {
+		return nil
+	}
+	for i, s := range a.stack {
+		if sm, ok := s.(*starmapScreen); ok && sm.nav == nil {
+			for j := i + 1; j < len(a.stack); j++ {
+				a.stack[j] = nil
+			}
+			a.stack = a.stack[:i+1]
+			a.uiClick()
+			return nil
+		}
+	}
+	a.uiClick()
+	a.push(newStarmapScreen())
+	return nil
+}
+
+// lastViewedStar is the last system screen entered this session, or −1.
+func (a *app) lastViewedStar() int {
+	if a.g == nil || a.cl == nil || !a.lastSystemSet || a.lastSystem < 0 || a.lastSystem >= len(a.cl.Stars) {
+		return -1
+	}
+	return a.lastSystem
+}
+
+func (a *app) pushSystem(star int) error {
+	if star < 0 {
+		return nil
+	}
+	if s, ok := a.top().(*systemScreen); ok && s.star == star {
+		return nil
+	}
+	a.uiClick()
+	a.push(newSystemScreen(star))
+	return nil
+}
+
+// goLastSystem opens the last viewed system from the galaxy map.
+// Nothing happens if no system has been opened this session.
+func (a *app) goLastSystem() error {
+	return a.pushSystem(a.lastViewedStar())
+}
+
+// mouse is the cursor in the top screen's native px: the logical canvas
+// after the window blit, and on a pillarboxed screen, the 4:3 content
+// (settings and the key help stay in full-canvas space).
 func (a *app) mouse() (float64, float64) {
-	mx, my := ebiten.CursorPosition()
-	return float64(mx), float64(my)
+	if a.fullFrameOverlay() {
+		return a.logicalMouse()
+	}
+	return a.contentMouse()
 }
 
 // spr fetches a sprite; preload loaded them all, so a failure is fatal.
@@ -611,7 +704,8 @@ func (a *app) preloadGame() {
 }
 
 // Update routes the app-wide keys before the top screen's: Esc back,
-// Space a day (in combat mode the next round), Tab the log, F5/F9
+// Space a day (in combat mode the next round; held, more days until an
+// event, holdSpace), Tab the log, F5/F9
 // save/load (only Esc and F9 before a game), F3 the music even while
 // typing, F12 a snap, F1 the key help. The key help, then the quit
 // prompt, the day's end warning, the end prompt, the discovery popup,
@@ -619,6 +713,11 @@ func (a *app) preloadGame() {
 // every other input while up (Space included: no day). A shot runs no
 // Update.
 func (a *app) Update() error {
+	if a.bindDown(bindFullscreen) || (ebiten.IsKeyPressed(ebiten.KeyAlt) && inpututil.IsKeyJustPressed(ebiten.KeyEnter)) {
+		a.set.fullscreen = !ebiten.IsFullscreen()
+		ebiten.SetFullscreen(a.set.fullscreen)
+		a.persistVideo()
+	}
 	if a.shotTaken {
 		return ebiten.Termination
 	}
@@ -627,7 +726,7 @@ func (a *app) Update() error {
 	}
 	a.tick++
 	a.music.update()
-	if keyJustPressed(ebiten.KeyF3) && a.music != nil {
+	if a.bindDown(bindMusic) && a.music != nil {
 		m := "music off"
 		if a.music.toggle() {
 			m = "music on"
@@ -635,16 +734,16 @@ func (a *app) Update() error {
 		a.set.music = a.music.on // a dead jukebox toggles nothing
 		a.toastFor(m, false)
 	}
-	if keyJustPressed(ebiten.KeyF12) {
+	if a.bindDown(bindScreenshot) {
 		a.snapDue = true
 	}
 	click := inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft)
-	mx, my := a.mouse()
-	if a.keysInput(keyJustPressed(ebiten.KeyF1), keyJustPressed(ebiten.KeyEscape) ||
-		inpututil.IsMouseButtonJustPressed(ebiten.MouseButton3) || click, click && keysButton.has(mx, my)) {
+	kx, ky := a.logicalMouse()
+	if a.keysInput(a.bindDown(bindHelp), a.bindDown(bindBack) || keyJustPressed(ebiten.KeyEscape) ||
+		inpututil.IsMouseButtonJustPressed(ebiten.MouseButton3) || click, click && keysButton.has(kx, ky)) {
 		return nil
 	}
-	if a.setUp != nil || keyJustPressed(ebiten.KeyF2) {
+	if a.setUp != nil || a.bindDown(bindSettings) {
 		a.settingsUpdate()
 		return nil
 	}
@@ -658,14 +757,14 @@ func (a *app) Update() error {
 		return a.endUpdate()
 	}
 	if a.discovering() || a.exploring() || a.reporting() || a.contacting() || a.proposing() || a.charging() || a.winning() { // F5, F9 and Tab pass under them (F9 drops them)
-		if keyJustPressed(ebiten.KeyF5) {
+		if a.bindDown(bindQuickSave) {
 			a.save()
 		}
-		if keyJustPressed(ebiten.KeyF9) {
+		if a.bindDown(bindQuickLoad) {
 			a.load()
 			return nil
 		}
-		if keyJustPressed(ebiten.KeyTab) {
+		if a.bindDown(bindLog) {
 			return a.toggleLog()
 		}
 		switch {
@@ -685,7 +784,7 @@ func (a *app) Update() error {
 		return a.victoryUpdate()
 	}
 	// Esc or the mouse's back button (MouseButton3, X11 button 8).
-	if keyJustPressed(ebiten.KeyEscape) || inpututil.IsMouseButtonJustPressed(ebiten.MouseButton3) {
+	if a.bindDown(bindBack) || keyJustPressed(ebiten.KeyEscape) || inpututil.IsMouseButtonJustPressed(ebiten.MouseButton3) {
 		return a.back()
 	}
 	// A typing screen keeps Space and Tab; the forward button still ends
@@ -695,37 +794,44 @@ func (a *app) Update() error {
 		return a.top().Update(a)
 	}
 	if !a.inGame() {
-		if keyJustPressed(ebiten.KeyF9) {
+		if a.bindDown(bindQuickLoad) {
 			a.load()
 		}
 		return a.top().Update(a)
 	}
 	// Space or the mouse's forward button (MouseButton4, X11 button 9).
-	if keyJustPressed(ebiten.KeySpace) || forward {
+	if a.bindDown(bindEndDay) || forward {
 		a.space()
 	}
-	if keyJustPressed(ebiten.KeyTab) {
+	a.holdSpace()
+	if a.bindDown(bindLog) {
 		if err := a.toggleLog(); err != nil {
 			return err
 		}
 	}
-	if keyJustPressed(ebiten.KeyH) {
+	if a.bindDown(bindStats) {
 		if err := a.toggleStats(); err != nil {
 			return err
 		}
 	}
-	if keyJustPressed(ebiten.KeyF5) {
+	if took, err := a.viewKeys(); took {
+		return err
+	}
+	if a.bindDown(bindQuickSave) {
 		a.save()
 	}
-	if keyJustPressed(ebiten.KeyF9) {
+	if a.bindDown(bindQuickLoad) {
 		a.load()
+	}
+	if a.fleetGroupKeys() {
+		return nil
 	}
 	return a.top().Update(a)
 }
 
 // space skips the top system screen's replay when one runs, else plays
 // the next round there in combat mode, else ends the day (askDay: the
-// warning first).
+// warning first). A held Space's auto-repeat is holdSpace, not here.
 func (a *app) space() {
 	v, ok := a.top().(*systemScreen)
 	switch {
@@ -733,6 +839,7 @@ func (a *app) space() {
 	case ok && v.inCombat(a):
 		a.stepRound(v)
 	default:
+		a.uiClick()
 		a.askDay(a.nextDay)
 	}
 }
@@ -740,10 +847,54 @@ func (a *app) space() {
 func (a *app) Draw(screen *ebiten.Image) {
 	s := a.top()
 	// Cleared: the previous Draw's text must not survive.
-	a.frame.Fill(color.Black)
-	s.Render(a, a.frame)
-	s.Text(a, a.frame)
+	dst := a.frame
+	pillar := a.pillarboxed()
+	if pillar {
+		dst = a.ensureQuad()
+	}
+	dst.Fill(color.Black)
+	s.Render(a, dst)
+	s.Text(a, dst)
 	snap := a.snapDue // the screen as played: no quit prompt, no toast
+	// App-level prompts that use the 4:3 dialog box are painted on dst
+	// so a pillarboxed screen keeps them in the centred block.
+	quitting := a.quitting && !snap
+	if quitting {
+		a.drawQuit(dst)
+	}
+	if a.warn != nil && !quitting {
+		a.drawWarn(dst)
+	}
+	if a.ending() && !quitting { // the quit prompt asks over it
+		a.endPrompt().draw(a, dst)
+	}
+	if a.discovering() && !quitting {
+		a.drawDiscovery(dst)
+	}
+	if a.exploring() && !quitting {
+		a.drawExplore(dst)
+	}
+	if a.reporting() && !quitting {
+		a.drawReport(dst)
+	}
+	if a.contacting() && !quitting {
+		a.drawContact(dst)
+	}
+	if a.proposing() && !quitting {
+		a.drawProposal(dst)
+	}
+	if a.charging() && !quitting {
+		a.chargedPrompt().draw(a, dst)
+	}
+	if a.winning() && !quitting {
+		a.victoryPrompt().draw(a, dst)
+	}
+	if pillar {
+		drawStarfield(a.frame)
+		var op ebiten.DrawImageOptions
+		op.GeoM.Translate(float64(pillarDX()), 0)
+		a.frame.DrawImage(dst, &op)
+	}
 	if a.tick < a.toastUntil && !snap {
 		const pad = 6
 		h := smallFace.Size * 1.25
@@ -757,39 +908,8 @@ func (a *app) Draw(screen *ebiten.Image) {
 		ui.Print(a.frame, a.toast, smallFace, pad, y, c)
 	}
 	if !snap { // under the popups and the help, which cover it
-		mx, my := a.mouse()
-		drawButton(a.frame, keysButton, "?", keysButton.has(mx, my))
-	}
-	quitting := a.quitting && !snap
-	if quitting {
-		a.drawQuit(a.frame)
-	}
-	if a.warn != nil && !quitting {
-		a.drawWarn(a.frame)
-	}
-	if a.ending() && !quitting { // the quit prompt asks over it
-		a.endPrompt().draw(a, a.frame)
-	}
-	if a.discovering() && !quitting {
-		a.drawDiscovery(a.frame)
-	}
-	if a.exploring() && !quitting {
-		a.drawExplore(a.frame)
-	}
-	if a.reporting() && !quitting {
-		a.drawReport(a.frame)
-	}
-	if a.contacting() && !quitting {
-		a.drawContact(a.frame)
-	}
-	if a.proposing() && !quitting {
-		a.drawProposal(a.frame)
-	}
-	if a.charging() && !quitting {
-		a.chargedPrompt().draw(a, a.frame)
-	}
-	if a.winning() && !quitting {
-		a.victoryPrompt().draw(a, a.frame)
+		kx, ky := a.logicalMouse()
+		drawButton(a.frame, keysButton, "?", keysButton.has(kx, ky))
 	}
 	if a.setUp != nil {
 		a.drawSettings(a.frame)
@@ -801,7 +921,7 @@ func (a *app) Draw(screen *ebiten.Image) {
 		a.snapDue = false
 		a.snap()
 	}
-	screen.DrawImage(a.frame, nil)
+	a.blitFrame(screen)
 	if a.shot != "" && !a.shotTaken {
 		img := image.NewRGBA(a.frame.Bounds())
 		a.frame.ReadPixels(img.Pix) // premultiplied, but the frame is opaque
@@ -810,8 +930,18 @@ func (a *app) Draw(screen *ebiten.Image) {
 	}
 }
 
-// Layout is the fixed logical screen: Ebiten scales it to the window.
-func (a *app) Layout(int, int) (int, int) { return screenW, screenH }
+// Layout returns the window size so Draw can blit the logical canvas
+// with the chosen scale mode. The game's coordinates stay native px.
+func (a *app) Layout(ow, oh int) (int, int) {
+	if ow < 1 {
+		ow = screenW
+	}
+	if oh < 1 {
+		oh = screenH
+	}
+	a.winW, a.winH = ow, oh
+	return ow, oh
+}
 
 // clickSlop is how far (native px) a click may stray before it is a drag.
 const clickSlop = 3 * zoom

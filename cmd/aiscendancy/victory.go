@@ -54,7 +54,7 @@ func (a *app) victoryPrompt() prompt {
 
 // victoryLines are victoryPrompt's lines.
 func (a *app) victoryLines() []string {
-	box, _, _ := quitPrompt.rects()
+	box := dlgBox
 	cols := int(float64(box.X1-box.X0-4*padX) / ui.Width("m", bigFace))
 	desc, ranks := victoryFallback, []string(nil)
 	if a.a != nil {

@@ -27,13 +27,21 @@ type fleetScreen struct {
 	hover int // row under the cursor, −1 none
 	btn   int // fleetButton under the cursor
 	news  newsView
+	// sel is the primary selected ship, group the rest; groupAt is the
+	// range anchor (the last plain or Ctrl-clicked ship). lastClickI/T
+	// time a double-click on the same row (a.tick).
+	sel        *game.Starship
+	group      []*game.Starship
+	groupAt    *game.Starship
+	lastClickI int
+	lastClickT int
 }
 
 func newFleetScreen() *fleetScreen { return &fleetScreen{hover: -1, news: newNewsView()} }
 
 func (s *fleetScreen) Enter(*app) {}
 
-const fleetHelp = "wheel/arrows: scroll  S: species\nclick: go to the ship\nEsc: back"
+const fleetHelp = "wheel/arrows: scroll  S: species\nCtrl/Shift+click: select  N: send  Enter: go\nEsc: back"
 
 // Row geometry, native px: a row is three bigFace lines plus
 // fleetRowGap, the lines centred in it. Left to right, fleetGap apart:
@@ -291,8 +299,24 @@ func (s *fleetScreen) Update(a *app) error {
 	}
 	s.off = keyScroll(s.off, fleetRows())
 	s.scroll(a, 0) // ships may have gone since
-	if onSpeciesKey(a, inpututil.IsKeyJustPressed(ebiten.KeyS)) {
+	s.prune(a.e)
+	if onSpeciesKey(a, a.bindDown(bindSpecies)) {
 		return nil
+	}
+	if a.bindDown(bindNavigate) {
+		s.failNav(a)
+		if a.top() != s {
+			return nil
+		}
+	}
+	if keyJustPressed(ebiten.KeyEnter) || keyJustPressed(ebiten.KeyNumpadEnter) {
+		s.openSel(a)
+		if a.top() != s {
+			return nil
+		}
+	}
+	if a.bindDown(bindCancelOrder) {
+		s.cancelOrders(a)
 	}
 	s.btn = fleetButton(x, y)
 	if pressed {
@@ -302,17 +326,48 @@ func (s *fleetScreen) Update(a *app) error {
 	if mapArea.has(x, y) {
 		s.hover = s.row(y)
 	}
-	if press || inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonRight) {
-		if i := s.ship(a, s.hover); i >= 0 {
-			for _, sc := range s.open(a, i) {
-				a.push(sc)
-			}
+	if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonRight) {
+		if s.sel != nil {
+			s.dropSelection()
+			a.uiCancel()
+		}
+	} else if press && mapArea.has(x, y) && s.btn == noButton {
+		s.clickEntry(a, s.ship(a, s.hover))
+		if a.top() != s {
+			return nil
 		}
 	}
 	if press {
 		s.press(a, s.btn)
 	}
 	return nil
+}
+
+// failNav reports navigate's refusal, if any.
+func (s *fleetScreen) failNav(a *app) {
+	if err := s.navigate(a); err != nil {
+		a.toastFor(err.Error(), true)
+	}
+}
+
+// cancelOrders is X: every selected ship's order cancelled (and disarmed).
+func (s *fleetScreen) cancelOrders(a *app) {
+	s.prune(a.e)
+	var first error
+	for _, sh := range s.selectedShips() {
+		if err := a.e.Order(sh, game.Order{}); err != nil {
+			if first == nil {
+				first = err
+			}
+			continue
+		}
+		a.e.Disarm(sh)
+	}
+	if first != nil {
+		a.toastFor(first.Error(), true)
+	} else if s.sel != nil {
+		a.uiClick()
+	}
 }
 
 // sceneKind is where an entry's ship is, as its icon cell shows it.
@@ -411,6 +466,10 @@ func (s *fleetScreen) Render(a *app, sc *ebiten.Image) {
 		if i < 0 {
 			break
 		}
+		if b := build(a.e, i); b == nil && s.isSelected(a.e.Ships[i]) {
+			y0 := fleetRowY0(r)
+			fillRectWith(dst, rect{mapArea.X0, int(y0), mapArea.X1, int(y0 + fleetRowH)}, color.RGBA{255, 220, 0, 40})
+		}
 		s.drawScene(a, dst, r, i)
 	}
 	drawScrollCues(a, sc, fleetBox(), s.off, fleetRows(), fleetEntries(a.e))
@@ -429,9 +488,6 @@ func (s *fleetScreen) Text(a *app, frame *ebiten.Image) {
 			break
 		}
 		c := textColour
-		if r == s.hover {
-			c = yellow
-		}
 		var lines [fleetLines]string
 		var sh *game.Starship
 		var d, left game.Design
@@ -441,6 +497,9 @@ func (s *fleetScreen) Text(a *app, frame *ebiten.Image) {
 		} else {
 			sh = a.e.Ships[i]
 			lines, d, left = shipLines(a.e, sh), sh.Design, sh.Aboard()
+		}
+		if r == s.hover || sh != nil && s.isSelected(sh) {
+			c = yellow
 		}
 		for line, str := range lines {
 			f := fleetFace(line)
@@ -460,7 +519,11 @@ func (s *fleetScreen) Text(a *app, frame *ebiten.Image) {
 		}
 	}
 	putBox(frame, mapStack[0], fleetHelp, smallFace, textColour)
-	putBox(frame, mapStack[1], fleetCounts(a.e), bigFace, textColour)
+	counts := fleetCounts(a.e)
+	if n := len(s.selectedShips()); n > 0 {
+		counts += fmt.Sprintf("\n%d selected", n)
+	}
+	putBox(frame, mapStack[1], counts, bigFace, textColour)
 	designs := textColour
 	if s.btn == designsButton {
 		designs = yellow

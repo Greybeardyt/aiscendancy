@@ -15,12 +15,13 @@ type fakeVoice struct {
 	playing bool
 	closed  bool
 	deaf    bool
+	vol     float64
 }
 
-func (v *fakeVoice) Play()             { v.playing = !v.closed }
-func (v *fakeVoice) Pause()            { v.playing = false }
-func (v *fakeVoice) IsPlaying() bool   { return v.playing }
-func (v *fakeVoice) SetVolume(float64) {}
+func (v *fakeVoice) Play()                { v.playing = !v.closed }
+func (v *fakeVoice) Pause()               { v.playing = false }
+func (v *fakeVoice) IsPlaying() bool      { return v.playing }
+func (v *fakeVoice) SetVolume(v2 float64) { v.vol = v2 }
 func (v *fakeVoice) Close() error {
 	v.playing, v.closed = v.playing && v.deaf, true
 	return nil
@@ -34,6 +35,7 @@ type fakeDeck struct {
 	fail    bool
 	devErr  error
 	oto     bool
+	vols    []float64 // effect() volumes, UI tests
 }
 
 func (d *fakeDeck) play(name string) (voice, error) {

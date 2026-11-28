@@ -7,7 +7,6 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
 
-	"github.com/rewk/aiscendancy/game"
 	"github.com/rewk/aiscendancy/help"
 	"github.com/rewk/aiscendancy/ui"
 )
@@ -60,7 +59,7 @@ func (a *app) endLines() []string {
 		log.Printf("end-xtnc.txt: %v", err)
 		return endFallback
 	}
-	box, _, _ := quitPrompt.rects()
+	box := dlgBox
 	cols := int(float64(box.X1-box.X0-4*padX) / ui.Width("m", bigFace))
 	out := reflow(paragraph{false, strings.Join(ls, " ")}, cols)
 	n := (dlgBar.Y0 - box.Y0 - dlgTitleY - int(bigFace.Size)) / (zoom * promptLineH)
@@ -88,13 +87,7 @@ func (a *app) answerEnd(newGame bool) error {
 		a.quitting = true
 		return nil
 	}
-	a.warn = nil
-	a.g, a.player, a.e, a.cl = nil, 0, nil, nil
-	a.bots, a.log, a.greeted = nil, nil, nil
-	a.discoveries, a.discTotal, a.charged, a.victory = nil, 0, false, game.NoVictory
-	a.explored, a.colReports, a.contacts, a.proposals = nil, nil, nil, nil
-	clear(a.stack)
-	a.stack = nil
+	a.clearGame()
 	a.open([]screen{newNewGameScreen()})
 	return nil
 }

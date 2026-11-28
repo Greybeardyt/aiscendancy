@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"log"
 	"math/rand/v2"
 	"time"
@@ -226,6 +227,7 @@ type otoDevice struct {
 	g      *cob.Game
 	volume float64
 	d      *sound.Device
+	ui     map[string][]byte // UI PCM (loadUISounds), named as sfx.ui
 }
 
 // open opens the card on first use.
@@ -270,6 +272,67 @@ func (o *otoDevice) err() error {
 		return nil
 	}
 	return o.d.Err()
+}
+
+// playStream starts a raw s16le stereo SampleRate stream at volume
+// (the introduction's voice-over). The card is opened if needed, even
+// when the jukebox is off: the voice-over is not music.
+func (o *otoDevice) playStream(r io.Reader, volume float64) (voice, error) {
+	if err := o.open(); err != nil {
+		return nil, err
+	}
+	return stopOnClose(o.d.PlayReader(r, volume)), nil
+}
+
+// playNamed starts the named tune at volume, even when the jukebox is
+// off (the introduction's music, at a fixed mix). Tests go through play.
+func (j *jukebox) playNamed(name string, volume float64) (voice, error) {
+	if j == nil || j.dead || name == "" {
+		return nil, nil
+	}
+	if d, ok := j.dev.(interface {
+		playAt(string, float64) (voice, error)
+	}); ok {
+		return d.playAt(name, volume)
+	}
+	v := j.start(name)
+	if v != nil {
+		v.SetVolume(volume)
+	}
+	return v, nil
+}
+
+func (o *otoDevice) playAt(name string, volume float64) (voice, error) {
+	if o.lib == nil {
+		lib, err := sound.OpenLibrary(o.g)
+		if err != nil {
+			return nil, err
+		}
+		o.lib = lib
+	}
+	if err := o.open(); err != nil {
+		return nil, err
+	}
+	t, err := o.lib.Track(name)
+	if err != nil {
+		return nil, err
+	}
+	return stopOnClose(o.d.PlayAt(t, volume)), nil
+}
+
+// playStream starts r at volume when the device can; nil, nil in tests
+// (a fake deck) and when the jukebox is absent or already dead.
+func (j *jukebox) playStream(r io.Reader, volume float64) (voice, error) {
+	if j == nil || j.dead || r == nil {
+		return nil, nil
+	}
+	d, ok := j.dev.(interface {
+		playStream(io.Reader, float64) (voice, error)
+	})
+	if !ok {
+		return nil, nil
+	}
+	return d.playStream(r, volume)
 }
 
 // newJukebox is the window's music from game g, volume clamped to 0..1,

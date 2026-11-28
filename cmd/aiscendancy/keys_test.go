@@ -174,19 +174,19 @@ func TestKeysButton(t *testing.T) {
 func TestKeysFit(t *testing.T) {
 	lh := bigFace.Size * 1.25
 	x, y := float64(keysX0), keysTop+2*lh
-	for _, sec := range keyTable {
+	for _, sec := range keyTableFor(defaultKeymap()) {
 		h := float64(len(sec.rows)+1) * lh
-		if y+h > keysBot && x == keysX0 {
+		if y+h > float64(keysBot) && x == keysX0 {
 			x, y = keysX1, keysTop+2*lh
 		}
-		if y+h > keysBot {
+		if y+h > float64(keysBot) {
 			t.Errorf("section %q ends at %.0f past %d", sec.title, y+h, keysBot)
 		}
 		for _, r := range sec.rows {
 			if w := ui.Width(r.keys, bigFace); 12+w > keysWhat {
 				t.Errorf("%q: keys %q %.0f px wide", sec.title, r.keys, w)
 			}
-			if w := ui.Width(r.what, bigFace); x+keysWhat+w > screenW {
+			if w := ui.Width(r.what, bigFace); x+keysWhat+w > float64(screenW) {
 				t.Errorf("%q: %q past the frame", sec.title, r.what)
 			}
 		}

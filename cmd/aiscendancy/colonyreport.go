@@ -137,6 +137,7 @@ func (a *app) reportPress(key, click bool, x, y float64) {
 	}
 	l := reportLayout(a.colReports[0])
 	if key || click && (l.ok.has(x, y) || !l.box.has(x, y)) {
+		a.uiOK()
 		a.colReports = a.colReports[1:]
 	}
 }

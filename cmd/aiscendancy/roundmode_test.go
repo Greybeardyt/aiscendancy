@@ -251,7 +251,7 @@ func TestHopAll(t *testing.T) {
 
 // warnLine is the centre of the warning's line k (1: the first star).
 func warnLine(k int) (float64, float64) {
-	b, _, _ := quitPrompt.rects()
+	b := dlgBox
 	return float64(b.X0+b.X1) / 2, float64(b.Y0+dlgTitleY+zoom*promptLineH*k) + zoom*promptLineH/2
 }
 
@@ -387,8 +387,9 @@ func TestCloseLogsOnce(t *testing.T) {
 	}
 }
 
-// Combat mode locks nothing: after a step F5 saves, Esc pops off the
-// screen, the log opens; C does nothing to the fight (no Resolve).
+// Combat mode locks nothing: after a step F5 saves, Esc opens the
+// menu and stays on the system, the log opens; C does nothing to the
+// fight (no Resolve).
 func TestCombatLocksNothing(t *testing.T) {
 	a, v, _ := roundApp(t)
 	pressing(t, ebiten.KeyC)
@@ -410,8 +411,11 @@ func TestCombatLocksNothing(t *testing.T) {
 	}
 	a.pop()
 	v.sel = nil
-	if a.back(); a.top() == screen(v) || a.quitting {
-		t.Errorf("Esc: top %T, quit prompt %v", a.top(), a.quitting)
+	if a.back(); a.top() != screen(v) || !a.quitting {
+		t.Errorf("Esc: top %T, quit prompt %v, want the menu on the system", a.top(), a.quitting)
+	}
+	if err := a.answerQuit(false); err != nil || a.quitting || a.top() != screen(v) {
+		t.Errorf("No: %v, quitting %v, top %T", err, a.quitting, a.top())
 	}
 }
 

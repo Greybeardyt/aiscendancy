@@ -17,7 +17,7 @@ import (
 // stacked boxes [0, boxes) black, the turn box.
 func drawMapChrome(a *app, sc *ebiten.Image, boxes int) {
 	sc.Fill(color.Black)
-	drawSprite(sc, a.spr("1starmap.tmp", 0), 0, 0)
+	drawSplitChrome(sc, a.spr("1starmap.tmp", 0), viewChromeSplit, mapArea.Y0, mapArea.Y1)
 	fillRect(sc, mapArea)
 	for _, r := range mapStack[:boxes] {
 		fillRect(sc, r)

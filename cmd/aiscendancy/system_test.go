@@ -52,6 +52,66 @@ func TestBodySprite(t *testing.T) {
 
 // placeAll paints back to front, and pickBody picks the nearest of overlapping
 // discs: a body at +Z (near side) beats the star it covers.
+func TestBodyViewRadius(t *testing.T) {
+	var prev float64
+	for size := game.MinSize; size <= game.MaxSize; size++ {
+		b := body{kind: planetBody, planet: &game.Planet{Size: size}}
+		want := game.PlanetRadius(size) * planetViewScale
+		if b.radius() != want {
+			t.Errorf("size %d: radius %v, want %v", size, b.radius(), want)
+		}
+		if size > game.MinSize && b.radius() <= prev {
+			t.Errorf("size %d: radius %v not larger than size %d", size, b.radius(), size-1)
+		}
+		prev = b.radius()
+	}
+	st := body{kind: starBody}
+	if st.radius() != starViewRadius {
+		t.Errorf("star radius %v, want %v", st.radius(), starViewRadius)
+	}
+	if st.radius() <= game.PlanetRadius(game.MaxSize)*planetViewScale {
+		t.Errorf("star %v should outsize a size-%d planet %v", st.radius(), game.MaxSize, game.PlanetRadius(game.MaxSize)*planetViewScale)
+	}
+	ln := body{kind: laneBody, lane: &game.Lane{}}
+	if ln.radius() != laneViewRadius {
+		t.Errorf("lane radius %v, want %v", ln.radius(), laneViewRadius)
+	}
+	sh := body{kind: shipBody}
+	if sh.radius() != shipViewRadius {
+		t.Errorf("ship radius %v, want %v", sh.radius(), shipViewRadius)
+	}
+	// A size-1 planet at the default camera is smaller than the hit floor
+	// and still pickable at its centre and just outside its sprite.
+	s := &game.StarSystem{Name: "x", Planets: []*game.Planet{
+		{Type: game.Eden, Size: 1, Pos: game.Vec3{X: 0.5}, Owner: -1},
+	}}
+	v := &systemScreen{sys: s, cam: cam.Default(200, 200)}
+	v.bodies = systemBodies(s)
+	ps := v.placeAll()
+	var p placed
+	for _, q := range ps {
+		if q.kind == planetBody {
+			p = q
+			break
+		}
+	}
+	if p.body == nil {
+		t.Fatal("no planet")
+	}
+	if p.r >= minBodyHitPx {
+		t.Errorf("size-1 visual radius %v, want below hit floor %v", p.r, minBodyHitPx)
+	}
+	if b := pickBody(ps, p.pt.X, p.pt.Y); b == nil || b.planet != s.Planets[0] {
+		t.Errorf("pick at planet centre: %+v", b)
+	}
+	if b := pickBody(ps, p.pt.X+p.r+1, p.pt.Y); b == nil || b.planet != s.Planets[0] {
+		t.Errorf("pick in the hit floor: %+v", b)
+	}
+	if b := pickBody(ps, p.pt.X+minBodyHitPx+1, p.pt.Y); b != nil && b.kind == planetBody {
+		t.Errorf("pick outside the hit floor: %+v", b)
+	}
+}
+
 func TestPlaceAllAndHit(t *testing.T) {
 	s := &game.StarSystem{Name: "x", Planets: []*game.Planet{
 		{Type: game.Eden, Size: 5, Pos: game.Vec3{Z: 0.05}, Owner: -1},

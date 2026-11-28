@@ -69,8 +69,9 @@ func (s *starmapScreen) navUpdate(a *app, right bool) (popped bool, err error) {
 
 // navClick is a click on star in pick mode: unreachable, its refusal
 // toasted and the mode kept; else the GoToSystem order (a refusal
-// toasted) and the pop back, the system screen under dropping the ship
-// once ordered, as its own destinations (systemScreen.order).
+// toasted) and the pop back, the system screen under dropping the
+// selected ships once ordered, as its own destinations
+// (systemScreen.order). Every ship selected on that screen is sent.
 func (s *starmapScreen) navClick(a *app, star int) error {
 	n := s.nav
 	n.at(a.e, star)
@@ -78,15 +79,66 @@ func (s *starmapScreen) navClick(a *app, star int) error {
 		a.toastFor(n.err.Error(), true)
 		return nil
 	}
-	err := a.e.Order(n.ship, game.Order{Kind: game.GoToSystem, Star: star})
-	if err != nil {
-		a.toastFor(err.Error(), true)
+	ships := []*game.Starship{n.ship}
+	if len(a.stack) >= 2 {
+		switch under := a.stack[len(a.stack)-2].(type) {
+		case *systemScreen:
+			if more := under.selectedShips(); len(more) > 0 {
+				ships = more
+			}
+		case *fleetScreen:
+			under.prune(a.e)
+			if more := under.selectedShips(); len(more) > 0 {
+				ships = more
+			}
+		}
+		if !slices.Contains(ships, n.ship) {
+			ships = append([]*game.Starship{n.ship}, ships...)
+		}
+	}
+	o := game.Order{Kind: game.GoToSystem, Star: star}
+	var firstErr error
+	var last *game.Starship
+	okN := 0
+	for _, sh := range ships {
+		if err := a.e.Order(sh, o); err != nil {
+			if firstErr == nil {
+				firstErr = err
+			}
+			continue
+		}
+		okN++
+		last = sh
+	}
+	if okN == 0 {
+		if firstErr != nil {
+			a.toastFor(firstErr.Error(), true)
+		}
+	} else {
+		a.uiOK()
+		if firstErr != nil {
+			a.toastFor(firstErr.Error(), true)
+		}
+	}
+	err := firstErr
+	if okN > 0 {
+		err = nil
 	}
 	if perr := a.pop(); perr != nil {
 		return perr
 	}
-	if sys, ok := a.top().(*systemScreen); ok && err == nil && sys.sel == n.ship && sys.handHops() {
-		sys.sel, sys.last = nil, n.ship
+	if err == nil {
+		if last == nil {
+			last = n.ship
+		}
+		switch top := a.top().(type) {
+		case *systemScreen:
+			if top.handHops() && (top.isSelected(n.ship) || top.sel == n.ship) {
+				top.sel, top.group, top.groupPick, top.last = nil, nil, false, last
+			}
+		case *fleetScreen:
+			top.dropSelection()
+		}
 	}
 	return nil
 }

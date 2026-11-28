@@ -18,20 +18,30 @@ import (
 )
 
 // The settings panel (F2, the opening's Settings, the quit prompt's
-// button): the config file's sound keys, modal over any screen like the
-// key help. Every change applies at once (the music's volume to the
-// playing tune, an effect played as the effects' slider is let go);
-// Done, Esc, Enter, F2 or the back button keep them and write them into
-// the config file (writeConfig), Cancel restores the panel's opening
-// values. game and save are shown, edited in the file only.
+// button): the config file's sound, video and key bindings, modal over
+// any screen like the key help. Sound, Video and Controls are tabs;
+// Sound is the default. Every change applies at once (the music's volume to the
+// playing tune, an effect played as the effects' slider is let go, a
+// video option as soon as it is clicked); Done, Esc, Enter, F2 or the
+// back button keep them and write them into the config file
+// (writeConfig), Cancel restores the panel's opening values. game and
+// save are shown, edited in the file only.
 
 // settings are the panel's values, the flags' of the same names.
 type settings struct {
 	music      bool
 	volume     float64 // the music's, 0..1
 	sfx        float64 // the effects', 0..1
+	voice      float64 // the introduction voice-over's, 0..1
+	introVO    bool    // play the introduction voice-over when present
 	gap        time.Duration
 	game, save string // shown only
+	fullscreen bool
+	wide       bool
+	scale      scaleMode
+	filter     filterMode
+	vsync      bool
+	winW, winH int
 }
 
 // The steps: the sliders snap to volStep, the gap goes by gapStep up to
@@ -45,15 +55,39 @@ const (
 // settingsPanel is the panel up: was the values when it opened (Cancel),
 // drag the slider held (setVolume, setSfx), setNone none.
 type settingsPanel struct {
-	was  settings
-	drag int
+	was     settings
+	wasBind keymap
+	drag    int
+	tab     int // setTabSound, setTabVideo or setTabControls
+	listen  bindID
+	keyOff  int
 }
+
+const (
+	setTabSound = iota
+	setTabVideo
+	setTabControls
+)
+
+// The Video tab's rows.
+const (
+	setFullscreen = iota
+	setAspect
+	setScale
+	setFilter
+	setVsync
+	setWinSize
+	numVideoRows
+)
+
+var videoLabels = [numVideoRows]string{"Fullscreen", "Aspect", "Scale", "Filter", "VSync", "Window size"}
 
 // The panel's rows, top to bottom.
 const (
 	setMusic = iota
 	setVolume
 	setSfx
+	setIntroVO
 	setGap
 	setGame
 	setSave
@@ -62,16 +96,16 @@ const (
 	setNone = -1
 )
 
-var setLabels = [numSetRows]string{"Music", "Music volume", "Effects volume", "Silence between tunes", "Game", "Save", "Settings file"}
+var setLabels = [numSetRows]string{"Music", "Music volume", "Effects volume", "Intro voiceover", "Silence between tunes", "Game", "Save", "Settings file"}
 
 // The panel's layout, native px: setBox centred, a row every setRowH from
 // setTop, the labels at setLabelX, the controls setCtrlW wide at
 // setCtrlX, the value beside; Cancel and Done at the bottom.
 const (
 	setW      = 760
-	setH      = 520
-	setTop    = 80
-	setRowH   = 52
+	setH      = 580
+	setTop    = 76
+	setRowH   = 50
 	setLabelX = 32
 	setCtrlX  = 330
 	setCtrlW  = 300
@@ -101,19 +135,71 @@ func setGapButtons() (minus, plus rect) {
 
 // openSettings puts the panel up over whatever is up.
 func (a *app) openSettings() {
-	a.setUp = &settingsPanel{was: a.set, drag: setNone}
+	a.uiClick()
+	a.setUp = &settingsPanel{was: a.set, wasBind: a.keymap(), drag: setNone, listen: bindNone}
 }
 
 // applySettings makes s the window's: the music on or off, its volume
 // and gap, the effects' volume.
 func (a *app) applySettings(s settings) {
+	video := s.fullscreen != a.set.fullscreen || s.wide != a.set.wide ||
+		s.scale != a.set.scale || s.filter != a.set.filter || s.vsync != a.set.vsync ||
+		s.winW != a.set.winW || s.winH != a.set.winH
 	a.set = s
-	a.music.setOn(s.music)
-	a.music.setVolume(s.volume)
-	a.music.setGap(s.gap)
+	if a.music != nil {
+		a.music.setOn(s.music)
+		a.music.setVolume(s.volume)
+		a.music.setGap(s.gap)
+	}
 	if a.sfx != nil {
 		a.sfx.volume = s.sfx
 	}
+	if video {
+		a.applyVideo()
+	}
+}
+
+func (s settings) soundKeys() map[string]any {
+	return map[string]any{
+		"music": s.music, "volume": s.volume, "sfx": s.sfx, "intro-voiceover": s.introVO, "music-gap": s.gap.String(),
+	}
+}
+
+func (s settings) videoKeys() map[string]any {
+	ww, wh := s.winW, s.winH
+	if ww < 1 {
+		ww = baseW
+	}
+	if wh < 1 {
+		wh = baseH
+	}
+	return map[string]any{
+		"fullscreen":    s.fullscreen,
+		"widescreen":    s.wide,
+		"scale":         s.scale.String(),
+		"filter":        s.filter.String(),
+		"vsync":         s.vsync,
+		"window-width":  ww,
+		"window-height": wh,
+	}
+}
+
+func (s settings) configKeys() map[string]any {
+	m := s.soundKeys()
+	for k, v := range s.videoKeys() {
+		m[k] = v
+	}
+	return m
+}
+
+// setTabBox is a Settings tab under the title (k 0, 1 or 2).
+func setTabBox(k int) rect {
+	n, w, gap := 3, 140, 12
+	total := n*w + (n-1)*gap
+	x0 := setBox.X0 + (setW-total)/2
+	x := x0 + k*(w+gap)
+	y := setBox.Y0 + 42
+	return rect{x, y, x + w, y + 28}
 }
 
 // closeSettings takes the panel down: kept, the values go to the config
@@ -123,15 +209,21 @@ func (a *app) closeSettings(keep bool) {
 	p := a.setUp
 	a.setUp = nil
 	if !keep {
+		a.uiCancel()
 		a.applySettings(p.was)
+		a.bind, a.bindSet = p.wasBind, true
 		return
 	}
-	if a.configPath == "" || a.set == p.was {
+	a.uiOK()
+	bindChanged := a.keymap() != p.wasBind
+	if a.configPath == "" || (a.set == p.was && !bindChanged) {
 		return
 	}
-	if err := writeConfig(a.configPath, map[string]any{
-		"music": a.set.music, "volume": a.set.volume, "sfx": a.set.sfx, "music-gap": a.set.gap.String(),
-	}); err != nil {
+	keys := a.set.configKeys()
+	if bindChanged {
+		keys["keys"] = a.keymap().fileMap()
+	}
+	if err := writeConfig(a.configPath, keys); err != nil {
 		a.toastFor(fmt.Sprintf("settings: %v", err), true)
 		return
 	}
@@ -140,9 +232,13 @@ func (a *app) closeSettings(keep bool) {
 
 // settingsUpdate is the panel's Update, with Ebiten's input.
 func (a *app) settingsUpdate() {
+	if a.setUp != nil && a.setUp.listen != bindNone {
+		a.controlsListen()
+		return
+	}
 	x, y := a.mouse()
-	a.settingsInput(keyJustPressed(ebiten.KeyF2),
-		keyJustPressed(ebiten.KeyEscape) || keyJustPressed(ebiten.KeyEnter) || inpututil.IsMouseButtonJustPressed(ebiten.MouseButton3),
+	a.settingsInput(a.bindDown(bindSettings),
+		a.bindDown(bindBack) || keyJustPressed(ebiten.KeyEscape) || keyJustPressed(ebiten.KeyEnter) || inpututil.IsMouseButtonJustPressed(ebiten.MouseButton3),
 		inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft), ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft), x, y)
 }
 
@@ -162,6 +258,23 @@ func (a *app) settingsInput(f2, done, press, held bool, x, y float64) bool {
 		return true
 	}
 	s := a.set
+	if press && setTabBox(setTabSound).has(x, y) {
+		a.uiClick()
+		p.tab = setTabSound
+		return true
+	}
+	if press && setTabBox(setTabVideo).has(x, y) {
+		a.uiClick()
+		p.tab = setTabVideo
+		p.listen = bindNone
+		return true
+	}
+	if press && setTabBox(setTabControls).has(x, y) {
+		a.uiClick()
+		p.tab = setTabControls
+		p.listen = bindNone
+		return true
+	}
 	minus, plus := setGapButtons()
 	switch {
 	case press && setDone.has(x, y):
@@ -170,11 +283,34 @@ func (a *app) settingsInput(f2, done, press, held bool, x, y float64) bool {
 	case press && setCancel.has(x, y):
 		a.closeSettings(false)
 		return true
+	}
+	if p.tab == setTabVideo {
+		if press {
+			s = videoClick(s, x, y)
+			if s != a.set {
+				a.uiClick()
+				a.applySettings(s)
+			}
+		}
+		return true
+	}
+	if p.tab == setTabControls {
+		_, wy := ebiten.Wheel()
+		a.controlsInput(press, x, y, wy)
+		return true
+	}
+	switch {
 	case press && setCtrl(setMusic).has(x, y):
+		a.uiClick()
 		s.music = !s.music
+	case press && setCtrl(setIntroVO).has(x, y):
+		a.uiClick()
+		s.introVO = !s.introVO
 	case press && minus.has(x, y):
+		a.uiClick()
 		s.gap = max(s.gap-gapStep, 0)
 	case press && plus.has(x, y):
+		a.uiClick()
 		s.gap = min(s.gap+gapStep, gapMax)
 	case press && setCtrl(setVolume).has(x, y):
 		p.drag = setVolume
@@ -199,6 +335,25 @@ func (a *app) settingsInput(f2, done, press, held bool, x, y float64) bool {
 	return true
 }
 
+// videoClick cycles the Video row under (x, y).
+func videoClick(s settings, x, y float64) settings {
+	switch {
+	case setCtrl(setFullscreen).has(x, y):
+		s.fullscreen = !s.fullscreen
+	case setCtrl(setAspect).has(x, y):
+		s.wide = !s.wide
+	case setCtrl(setScale).has(x, y):
+		s.scale = s.scale.next()
+	case setCtrl(setFilter).has(x, y):
+		s.filter = s.filter.next()
+	case setCtrl(setVsync).has(x, y):
+		s.vsync = !s.vsync
+	case setCtrl(setWinSize).has(x, y):
+		s.winW, s.winH = nextWindowSize(s.winW, s.winH)
+	}
+	return s
+}
+
 // sliderAt is track r's value at x, snapped to volStep.
 func sliderAt(r rect, x float64) float64 {
 	f := min(max((x-float64(r.X0))/float64(r.X1-r.X0), 0), 1)
@@ -207,23 +362,61 @@ func sliderAt(r rect, x float64) float64 {
 
 // drawSettings paints the panel over a dimmed frame.
 func (a *app) drawSettings(frame *ebiten.Image) {
-	vector.FillRect(frame, 0, 0, screenW, screenH, color.RGBA{0, 0, 0, 160}, false)
+	vector.FillRect(frame, 0, 0, float32(screenW), float32(screenH), color.RGBA{0, 0, 0, 160}, false)
 	fillRectWith(frame, setBox, dlgFill)
 	b := setBox
 	vector.StrokeRect(frame, float32(b.X0), float32(b.Y0), float32(b.X1-b.X0), float32(b.Y1-b.Y0), zoom, btnLight, false)
 	mx, my := a.mouse()
 	title := "Settings"
-	ui.Print(frame, title, bigFace, float64(b.X0+b.X1)/2-ui.Width(title, bigFace)/2, float64(b.Y0+28), footColour)
+	ui.Print(frame, title, bigFace, float64(b.X0+b.X1)/2-ui.Width(title, bigFace)/2, float64(b.Y0+8), footColour)
+	for i, name := range []string{"Sound", "Video", "Controls"} {
+		r := setTabBox(i)
+		on := a.setUp != nil && a.setUp.tab == i
+		drawButton(frame, r, name, r.has(mx, my) || on)
+	}
 	s := a.set
 	mid := func(r rect) float64 { return float64(r.Y0+r.Y1)/2 - bigFace.Size*1.25/2 }
+	if a.setUp != nil && a.setUp.tab == setTabControls {
+		a.drawControls(frame, mx, my)
+		drawButton(frame, setCancel, "Cancel", setCancel.has(mx, my))
+		drawButton(frame, setDone, "Done", setDone.has(mx, my))
+		return
+	}
+	if a.setUp != nil && a.setUp.tab == setTabVideo {
+		onOff := func(v bool) string {
+			if v {
+				return "On"
+			}
+			return "Off"
+		}
+		aspect := "Original 4:3"
+		if s.wide {
+			aspect = "Widescreen 16:9"
+		}
+		vals := [numVideoRows]string{
+			onOff(s.fullscreen), aspect, s.scale.label(), s.filter.label(), onOff(s.vsync), windowSizeLabel(s.winW, s.winH),
+		}
+		for k, l := range videoLabels {
+			r := setCtrl(k)
+			ui.Print(frame, l, bigFace, float64(b.X0+setLabelX), mid(r), textColour)
+			drawButton(frame, r, vals[k], r.has(mx, my))
+		}
+		drawButton(frame, setCancel, "Cancel", setCancel.has(mx, my))
+		drawButton(frame, setDone, "Done", setDone.has(mx, my))
+		return
+	}
 	for k, l := range setLabels {
 		r := setCtrl(k)
 		ui.Print(frame, l, bigFace, float64(b.X0+setLabelX), mid(r), textColour)
 		value := ""
 		switch k {
-		case setMusic:
+		case setMusic, setIntroVO:
 			on := "Off"
-			if s.music {
+			v := s.music
+			if k == setIntroVO {
+				v = s.introVO
+			}
+			if v {
 				on = "On"
 			}
 			drawButton(frame, r, on, r.has(mx, my))

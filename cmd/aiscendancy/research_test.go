@@ -72,8 +72,8 @@ func TestDetail(t *testing.T) {
 	if len(reqs) != 2 {
 		t.Fatalf("%v requires %v", tech, reqs)
 	}
-	// The name, the days: no points, no prerequisites (the tree shows them).
-	if d := detail(r, tech, 0); !slices.Equal(d, []string{tech.String(), "never: no research"}) {
+	need := "Needs " + reqNames(tech)
+	if d := detail(r, tech, 0); !slices.Equal(d, []string{tech.String(), fmt.Sprintf("%d points, no research", r.Cost(tech)), need}) {
 		t.Errorf("detail %q", d)
 	}
 	r.Grant(reqs[0])
@@ -118,14 +118,15 @@ func TestDetail(t *testing.T) {
 	if err := r.Study(tech); err != nil {
 		t.Fatal(err)
 	}
-	if d := detail(r, tech, 3); !slices.Equal(d, []string{tech.String(), fmt.Sprintf("%d days remaining", (r.Cost(tech)+2)/3)}) {
+	days := (r.Cost(tech) + 2) / 3
+	if d := detail(r, tech, 3); !slices.Equal(d, []string{tech.String(), fmt.Sprintf("%d points, %d days", r.Cost(tech), days), need}) {
 		t.Errorf("topic detail %q", d)
 	}
-	if d := detail(r, tech, r.Cost(tech)); d[1] != "1 day remaining" {
+	if d := detail(r, tech, r.Cost(tech)); d[1] != fmt.Sprintf("%d points, 1 day", r.Cost(tech)) {
 		t.Errorf("a day left: %q", d)
 	}
 	r.Grant(tech)
-	if d := detail(r, tech, 3); !slices.Equal(d, []string{tech.String(), "Researched"}) {
+	if d := detail(r, tech, 3); !slices.Equal(d, []string{tech.String(), "Researched", need}) {
 		t.Errorf("known detail %q", d)
 	}
 }

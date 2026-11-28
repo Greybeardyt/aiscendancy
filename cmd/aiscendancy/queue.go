@@ -34,9 +34,10 @@ const (
 	queueIconW, queueH = 56, 44
 	queueGap           = 2
 	queueUpW           = 20
-	queueX0            = projColX1 - queueIconW
 	queueY0            = projColY0 + 5*(projBtnH+projBtnGap) + 4
 )
+
+var queueX0 = projColX1 - queueIconW
 
 // queueY1 is the stack's bottom, above the status line.
 var (
@@ -140,6 +141,7 @@ func (s *planetScreen) dequeue(a *app, i int) error {
 	if err := s.col.Dequeue(i); err != nil {
 		return err
 	}
+	a.uiCancel()
 	a.toastFor(it.String()+" removed from the queue", false)
 	return nil
 }

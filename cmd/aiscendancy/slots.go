@@ -7,8 +7,10 @@ import (
 	"io/fs"
 	"log"
 	"math"
+	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
@@ -35,14 +37,18 @@ import (
 // knew it, its History in small graphs), each file read in full once, on
 // its first hover.
 type slotsScreen struct {
-	saving  bool
-	quick   slotRow
-	slots   []slotRow // the slot files, by number
-	fresh   slotRow   // the New save row: save.NextSlot's file
-	off     int       // slots scrolled: row 1 shows entry off
-	hover   int       // row under the cursor, −1 none
-	confirm *prompt   // the overwrite question, nil none
-	target  slotRow   // the row it asks about
+	saving   bool
+	quick    slotRow
+	slots    []slotRow // the slot files, by number
+	fresh    slotRow   // the New save row: save.NextSlot's file
+	off      int       // slots scrolled: row 1 shows entry off
+	hover    int       // row under the cursor, −1 none
+	selPath  string    // the selected save, sticky; empty none
+	clickRow int
+	clickAt  time.Time
+	confirm  *prompt // the overwrite or delete question, nil none
+	target   slotRow // the row it asks about
+	deleting bool    // confirm is the delete question, not overwrite
 	// previews are the hovered files' previews by path, built once (Enter
 	// drops them: a file may have changed since).
 	previews map[string]*svPreview
@@ -70,8 +76,21 @@ func (s *slotsScreen) Enter(a *app) {
 	}
 	n := save.NextSlot(ns)
 	s.fresh = slotRow{n: n, path: save.SlotPath(a.savePath, n), fresh: true}
-	s.off, s.confirm = 0, nil
+	sel := s.selPath
+	s.off, s.confirm, s.deleting = 0, nil, false
 	s.previews = map[string]*svPreview{}
+	s.selPath = sel
+	// -shot never runs Update, so hover the first loadable row so the
+	// preview panel is in the frame.
+	if a.shot != "" {
+		for r := 0; r < slotsRows(); r++ {
+			if row, ok := s.row(r); ok && row.sum != nil {
+				s.hoverAt(float64(mapArea.X0+50), float64(svY0(r)+10))
+				s.selectAt(r)
+				break
+			}
+		}
+	}
 }
 
 // peekRow is slot n's row from path's head.
@@ -154,31 +173,154 @@ func (s *slotsScreen) scroll(d int) {
 	s.off = min(max(s.off+d, 0), max(0, s.entries()-(slotsRows()-1)))
 }
 
-// typing holds the app's keys (Space, Tab, H, F5, F9) while the
-// overwrite question is up: it answers first.
+// typing holds the app's keys (Space, Tab, H, F5, F9) while a
+// confirm question is up: it answers first.
 func (s *slotsScreen) typing() bool { return s.confirm != nil }
 
-// cancel drops the overwrite question (app.back: Esc, the back button).
+// cancel drops the overwrite or delete question (app.back: Esc, the back button).
 func (s *slotsScreen) cancel() bool {
 	if s.confirm == nil {
 		return false
 	}
 	s.confirm = nil
+	s.deleting = false
 	return true
 }
 
-// press acts on screen row r. Load: a loadable row loads. Save (in a
-// game): the quick row and New save write at once, an occupied slot asks
-// first.
-func (s *slotsScreen) press(a *app, r int) {
-	row, ok := s.row(r)
+// canDelete reports row is an existing save file (quick save, a numbered
+// slot, or a broken file), not the New save row or an empty slot.
+func (s *slotsScreen) canDelete(row slotRow) bool {
+	return row.exists && !row.fresh && row.path != ""
+}
+
+// deleteName is the confirm dialog's name for row.
+func deleteName(row slotRow) string {
 	switch {
-	case !ok:
-	case !s.saving:
-		if row.sum != nil {
-			a.loadPath(row.path) // restarts: this screen is gone
+	case row.n == 0:
+		return "Quick save"
+	case row.sum != nil:
+		return fmt.Sprintf("%s, day %d", row.sum.Species, row.sum.Day)
+	default:
+		return fmt.Sprintf("save %d", row.n)
+	}
+}
+
+// askDelete pops the confirm dialog for row. Esc / No leaves the file.
+func (s *slotsScreen) askDelete(row slotRow) {
+	if !s.canDelete(row) {
+		return
+	}
+	s.target = row
+	s.deleting = true
+	s.confirm = &prompt{
+		lines: []string{
+			fmt.Sprintf("Delete save %q?", deleteName(row)),
+			"This can't be undone.",
+		},
+		yes: "Yes (Enter)",
+		no:  "No (Esc)",
+	}
+}
+
+// remove deletes row's file only, then refreshes the list. A failure is
+// toasted and keeps the screen; the file is gone from the list on success.
+func (s *slotsScreen) remove(a *app, row slotRow) {
+	if !s.canDelete(row) {
+		return
+	}
+	if err := os.Remove(row.path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		a.toastFor(err.Error(), true)
+		return
+	}
+	off, hover, sel := s.off, s.hover, s.selPath
+	s.Enter(a)
+	s.off = off
+	s.scroll(0)
+	s.selPath = sel
+	if row, _, ok := s.selected(); !ok || !s.canDelete(row) {
+		s.selPath = ""
+	}
+	if row, ok := s.row(hover); ok && s.canDelete(row) {
+		s.hover = hover
+	}
+	a.uiOK()
+}
+
+// slotsDouble is the window in which a second click on the same row
+// loads or saves it.
+const slotsDouble = 400 * time.Millisecond
+
+// selectAt marks screen row r selected and builds its preview.
+func (s *slotsScreen) selectAt(r int) {
+	row, ok := s.row(r)
+	if !ok {
+		s.selPath = ""
+		return
+	}
+	s.selPath = row.path
+	if row.sum == nil {
+		return
+	}
+	if s.previews == nil {
+		s.previews = map[string]*svPreview{}
+	}
+	if s.previews[row.path] == nil {
+		s.previews[row.path] = newPreview(row.path)
+	}
+}
+
+// selected is the selected row if it is in the current list (it may be
+// scrolled off the visible page). ok false when none is selected.
+func (s *slotsScreen) selected() (slotRow, int, bool) {
+	if s.selPath == "" {
+		return slotRow{}, -1, false
+	}
+	var found slotRow
+	ok := false
+	switch {
+	case s.quick.path == s.selPath:
+		found, ok = s.quick, true
+	case s.saving && s.fresh.path == s.selPath:
+		found, ok = s.fresh, true
+	default:
+		for _, row := range s.slots {
+			if row.path == s.selPath {
+				found, ok = row, true
+				break
+			}
 		}
-	case !a.inGame():
+	}
+	if !ok {
+		return slotRow{}, -1, false
+	}
+	for r := 0; r < slotsRows(); r++ {
+		row, vis := s.row(r)
+		if vis && row.path == s.selPath {
+			return found, r, true
+		}
+	}
+	return found, -1, true
+}
+
+// canPlay reports the Load or Save button would act on row.
+func (s *slotsScreen) canPlay(a *app, row slotRow) bool {
+	if !s.saving {
+		return row.sum != nil
+	}
+	return a.inGame()
+}
+
+// activate plays the selected row: Load starts it; Save writes or asks
+// to overwrite. Nothing selected, a refused load row, or Save with no
+// game does nothing.
+func (s *slotsScreen) activate(a *app) {
+	row, _, ok := s.selected()
+	if !ok || !s.canPlay(a, row) {
+		return
+	}
+	switch {
+	case !s.saving:
+		a.loadPath(row.path) // restarts: this screen is gone
 	case row.n == 0 || row.fresh:
 		s.write(a, row)
 	default:
@@ -187,12 +329,40 @@ func (s *slotsScreen) press(a *app, r int) {
 	}
 }
 
-// answer closes the question, writing on yes.
-func (s *slotsScreen) answer(a *app, yes bool) {
-	s.confirm = nil
-	if yes {
-		s.write(a, s.target)
+// press selects screen row r and activates it (a double-click, or the
+// tests' shorthand).
+func (s *slotsScreen) press(a *app, r int) {
+	s.selectAt(r)
+	s.activate(a)
+}
+
+// handleRowClick selects r, or activates it when it is a double-click.
+func (s *slotsScreen) handleRowClick(a *app, r int) {
+	now := time.Now()
+	if r == s.clickRow && !s.clickAt.IsZero() && now.Sub(s.clickAt) <= slotsDouble {
+		s.selectAt(r)
+		s.clickAt = time.Time{}
+		s.activate(a)
+		return
 	}
+	s.selectAt(r)
+	s.clickRow, s.clickAt = r, now
+}
+
+// answer closes the question: overwrite writes, delete removes the file,
+// No does nothing.
+func (s *slotsScreen) answer(a *app, yes bool) {
+	deleting := s.deleting
+	s.confirm = nil
+	s.deleting = false
+	if !yes {
+		return
+	}
+	if deleting {
+		s.remove(a, s.target)
+		return
+	}
+	s.write(a, s.target)
 }
 
 // write saves to row's file, then closes the screen; a failure is
@@ -216,11 +386,70 @@ func (s *slotsScreen) Update(a *app) error {
 	}
 	s.off = keyScroll(s.off, slotsRows()-1)
 	s.scroll(0)
-	s.hoverAt(x, y)
-	if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) {
-		s.press(a, s.hover)
+	row, _, sel := s.selected()
+	if sel && s.canDelete(row) && keyJustPressed(ebiten.KeyDelete) {
+		s.askDelete(row)
+		return nil
+	}
+	if sel && s.canPlay(a, row) && keyJustPressed(ebiten.KeyEnter) {
+		s.activate(a)
+		return nil
+	}
+	if !slotsChromeHas(x, y) {
+		s.hoverAt(x, y)
+	}
+	if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) && slotsDeleteBtn().has(x, y) {
+		if sel && s.canDelete(row) {
+			s.askDelete(row)
+		}
+		return nil
+	}
+	if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) && slotsPlayBtn().has(x, y) {
+		s.activate(a)
+		return nil
+	}
+	if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) && mapArea.has(x, y) {
+		s.handleRowClick(a, svRowAt(y))
 	}
 	return nil
+}
+
+// slotsBtnSize is the title-bar Load/Save and Delete button size.
+func slotsBtnSize() (w, h int) {
+	w = int(ui.Width("Delete", bigFace)) + 2*padX
+	h = discOKH
+	if gap := svTitle.Y1 - svTitle.Y0 - 8; h > gap && gap > 0 {
+		h = gap
+	}
+	return w, h
+}
+
+// slotsDeleteBtn is the Delete button at the right of the preview
+// panel's title bar.
+func slotsDeleteBtn() rect {
+	w, h := slotsBtnSize()
+	x1 := svTitle.X1 - padX
+	y0 := svTitle.Y0 + (svTitle.Y1-svTitle.Y0-h)/2
+	return rect{x1 - w, y0, x1, y0 + h}
+}
+
+// slotsPlayBtn is the Load or Save button immediately left of Delete.
+func slotsPlayBtn() rect {
+	d := slotsDeleteBtn()
+	w, h := slotsBtnSize()
+	gap := padX / 2
+	return rect{d.X0 - gap - w, d.Y0, d.X0 - gap, d.Y0 + h}
+}
+
+func slotsChromeHas(x, y float64) bool {
+	return slotsDeleteBtn().has(x, y) || slotsPlayBtn().has(x, y)
+}
+
+func slotsPlayLabel(saving bool) string {
+	if saving {
+		return "Save"
+	}
+	return "Load"
 }
 
 // Row geometry, native px: the capture's 85 px row at zoom. Left to
@@ -329,7 +558,7 @@ var svLabels = [3]string{"Fleet", "Colonies", "Discoveries"}
 // hovered row's preview), then each loadable row's pictures.
 func (s *slotsScreen) Render(a *app, sc *ebiten.Image) {
 	sc.Fill(color.Black)
-	drawSprite(sc, a.spr("1starmap.tmp", 0), 0, 0)
+	drawSplitChrome(sc, a.spr("1starmap.tmp", 0), viewChromeSplit, mapArea.Y0, mapArea.Y1)
 	fillRect(sc, mapArea)
 	drawNewsBox(sc, svPanel)
 	fillRectWith(sc, svTitle, titleGreen)
@@ -408,7 +637,23 @@ func (s *slotsScreen) Text(a *app, frame *ebiten.Image) {
 	if s.saving {
 		title = "Save Game"
 	}
-	centred(frame, title, bigFace, svTitle, float64(svTitle.Y0+svTitle.Y1)/2-bigFace.Size*0.6, textColour)
+	titleR := svTitle
+	titleR.X1 = slotsPlayBtn().X0 - padX
+	centred(frame, title, bigFace, titleR, float64(svTitle.Y0+svTitle.Y1)/2-bigFace.Size*0.6, textColour)
+	mx, my := a.mouse()
+	sel, _, hasSel := s.selected()
+	play := slotsPlayBtn()
+	if hasSel && s.canPlay(a, sel) {
+		drawButton(frame, play, slotsPlayLabel(s.saving), play.has(mx, my))
+	} else {
+		drawButtonOff(frame, play, slotsPlayLabel(s.saving))
+	}
+	del := slotsDeleteBtn()
+	if hasSel && s.canDelete(sel) {
+		drawButton(frame, del, "Delete", del.has(mx, my))
+	} else {
+		drawButtonOff(frame, del, "Delete")
+	}
 	s.previewText(a, frame)
 	lh := bigFace.Size * 1.25
 	for r := range slotsRows() {
@@ -418,8 +663,13 @@ func (s *slotsScreen) Text(a *app, frame *ebiten.Image) {
 		}
 		y0 := float64(svY0(r) + svPad)
 		c := textColour
+		_, selR, hasSel := s.selected()
+		on := hasSel && ((selR == r && selR >= 0) || (selR < 0 && row.path == s.selPath))
+		if !hasSel {
+			on = r == s.hover && (row.sum != nil || s.saving && a.inGame())
+		}
 		switch {
-		case r == s.hover && (row.sum != nil || s.saving && a.inGame()):
+		case on:
 			c = yellow
 		case row.sum == nil && !row.fresh:
 			c = dim(textColour, 0.5)
@@ -590,6 +840,18 @@ func (s *slotsScreen) hovered() (slotRow, *svPreview, bool) {
 	return row, s.previews[row.path], true
 }
 
+// shown is the row the preview follows: the selected save once one is
+// chosen, otherwise the hovered row.
+func (s *slotsScreen) shown() (slotRow, *svPreview, bool) {
+	if row, _, ok := s.selected(); ok {
+		if row.sum == nil {
+			return row, nil, true
+		}
+		return row, s.previews[row.path], true
+	}
+	return s.hovered()
+}
+
 // The minimap turns: svTilt above the plane, a turn every svTurnTicks.
 const (
 	svTilt      = 30 * math.Pi / 180
@@ -615,7 +877,7 @@ func svAt(c *cam.Camera, st svStar) (float32, float32) {
 // one a dot in its colonist's colour, the others small and grey), the
 // small graphs' plots in the player's colour.
 func (s *slotsScreen) drawPreview(sc *ebiten.Image, tick int) {
-	_, p, _ := s.hovered()
+	_, p, _ := s.shown()
 	if p == nil || p.why != "" {
 		return
 	}
@@ -654,12 +916,12 @@ func (s *slotsScreen) drawPreview(sc *ebiten.Image, tick int) {
 func (s *slotsScreen) previewText(a *app, frame *ebiten.Image) {
 	body := rect{svPanel.X0, svTitle.Y1, svPanel.X1, svPanel.Y1}
 	cols := int(float64(body.X1-body.X0-2*padX) / ui.Width("M", smallFace))
-	row, p, ok := s.hovered()
+	row, p, ok := s.shown()
 	switch {
 	case !ok:
-		help := "click: load it\nEsc: back"
+		help := "click: load it\nDel: delete it\nEsc: back"
 		if s.saving {
-			help = "click: save there\nEsc: back"
+			help = "click: save there\nDel: delete it\nEsc: back"
 		}
 		help += "\nhover a save: its map and graphs"
 		dir := []rune(filepath.Dir(a.savePath)) // cut in lines of cols

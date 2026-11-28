@@ -528,10 +528,8 @@ func TestFxScales(t *testing.T) {
 	}
 }
 
-// Esc (back) out of the system screen while its replay holds the day's
-// climb: the screen goes and the climb runs from the one below (the
-// fleet list, which does not cover a Built Factory: up to the starmap),
-// never lost with the replay.
+// Esc on the system screen while its replay holds the day's climb opens
+// the menu and keeps the system (and the climb) in place.
 func TestReplayBackClimbs(t *testing.T) {
 	a, v, ev := replayStack(t)
 	a.stack = a.stack[:1]
@@ -541,14 +539,17 @@ func TestReplayBackClimbs(t *testing.T) {
 	if v.replay == nil || len(v.replay.navDue) != 1 {
 		t.Fatalf("replay %v, no climb waiting", v.replay != nil)
 	}
-	if err := a.back(); err != nil {
-		t.Fatal(err)
+	if err := a.back(); err != nil || !a.quitting || a.top() != screen(v) {
+		t.Fatalf("Esc mid-replay: err %v quitting %v top %T, want the menu on the system", err, a.quitting, a.top())
 	}
-	if slices.Contains(a.stack, screen(v)) {
-		t.Fatal("Esc kept the system screen")
+	if v.replay == nil || len(v.replay.navDue) != 1 {
+		t.Fatal("Esc mid-replay dropped the climb")
 	}
-	if _, ok := a.top().(*starmapScreen); !ok || len(a.stack) != 1 {
-		t.Errorf("after Esc mid-replay: top %T, stack %d, want the starmap alone", a.top(), len(a.stack))
+	if err := a.answerQuit(false); err != nil || a.quitting || a.top() != screen(v) {
+		t.Fatalf("No: %v quitting %v top %T", err, a.quitting, a.top())
+	}
+	if v.replay == nil || len(v.replay.navDue) != 1 {
+		t.Fatal("No dropped the climb")
 	}
 }
 

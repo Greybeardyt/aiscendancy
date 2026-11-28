@@ -29,17 +29,21 @@ import (
 // this round; its press enters the tractor mode (ptract): a click on any
 // ship in space pulls it at once (Empire.UseTractor).
 const (
-	planetPicD     = 128                   // the globe's drawn diameter
-	planetPicTop   = 296                   // sysInfo.Y0 + 12
-	planetPicCX    = listX1 - planetPicD/2 // the globe's centre
+	planetPicD     = 128 // the globe's drawn diameter
+	planetPicTop   = 296 // sysInfo.Y0 + 12
 	planetPicCY    = planetPicTop + planetPicD/2
-	planetTextX1   = listX1 - planetPicD - 8       // the lines' right edge
 	planetBandsTop = planetPicTop + planetPicD + 8 // the first band's label
 	ptileW, ptileH = 70, 70                        // planitem's orbital canvas, scale 1
 	ptileRowH      = 74                            // a tile row's pitch
 	ptileO         = 35                            // the canvas's origin, its centre
 	planetLabelH   = 20                            // a band's label line
 	numPlanetBands = 3                             // weapons, shields, other
+)
+
+// planetPicCX and planetTextX1 follow listX1; applyLayout updates them.
+var (
+	planetPicCX  = listX1 - planetPicD/2
+	planetTextX1 = listX1 - planetPicD - 8
 )
 
 var planetBandNames = [numPlanetBands]string{"weapons", "shields", "structures"}
@@ -239,7 +243,7 @@ func (s *systemScreen) planetFoot() string {
 
 // onGlobe is whether (x,y) is on the panel's globe disc.
 func onGlobe(x, y float64) bool {
-	return math.Hypot(x-planetPicCX, y-planetPicCY) <= planetPicD/2
+	return math.Hypot(x-float64(planetPicCX), y-float64(planetPicCY)) <= planetPicD/2
 }
 
 // planetClick is a left press in the info box with the planet panel on:
@@ -403,7 +407,7 @@ func (s *systemScreen) drawPlanetPanel(a *app, sc *ebiten.Image) {
 		k := planetPicD / float64(max(sp.Frame.Box.Dx(), sp.Frame.Box.Dy()))
 		var op ebiten.DrawImageOptions
 		op.GeoM.Scale(k, k)
-		op.GeoM.Translate(planetPicCX, planetPicCY)
+		op.GeoM.Translate(float64(planetPicCX), float64(planetPicCY))
 		op.Filter = ebiten.FilterLinear
 		sp.Draw(dst, &op)
 	}
@@ -431,7 +435,7 @@ func (s *systemScreen) planetText(e *game.Empire, frame *ebiten.Image) {
 	ui.Print(frame, fitWidth(p.Name, w, bigFace), bigFace, x, y, textColour)
 	y += bigFace.Size * 1.25
 	for _, l := range s.planetLines(e) {
-		ui.Print(frame, fitWidth(l, planetTextX1-x, smallFace), smallFace, x, y, textColour)
+		ui.Print(frame, fitWidth(l, float64(planetTextX1)-x, smallFace), smallFace, x, y, textColour)
 		y += 8 * zoom
 	}
 

@@ -204,3 +204,10 @@ func TestTheme00(t *testing.T) {
 	}
 	t.Logf("theme00: %d silent runs over 3 s %v, %v", len(runs), runs, tr.Duration())
 }
+
+func TestPCM(t *testing.T) {
+	raw := []byte{1, 2, 3}
+	if got := NewTrack(raw).PCM(); !bytes.Equal(got, raw) {
+		t.Fatalf("PCM %v, want %v", got, raw)
+	}
+}

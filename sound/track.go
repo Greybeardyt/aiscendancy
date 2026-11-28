@@ -37,6 +37,10 @@ type Track struct {
 // NewTrack wraps raw, kept, not copied.
 func NewTrack(raw []byte) *Track { return &Track{raw: raw} }
 
+// PCM is the 8-bit unsigned mono samples. The slice is the track's, not
+// a copy: do not change it.
+func (t *Track) PCM() []byte { return t.raw }
+
 // Len is the stream's length in bytes.
 func (t *Track) Len() int64 { return int64(len(t.raw)) * FrameBytes }
 

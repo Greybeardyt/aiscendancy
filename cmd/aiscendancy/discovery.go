@@ -153,6 +153,7 @@ func (a *app) discoveryResearch() {
 	if len(a.discoveries) == 0 {
 		return
 	}
+	a.uiOK()
 	a.discoveries = a.discoveries[1:]
 	if _, ok := a.top().(*researchScreen); !ok {
 		a.push(newResearchScreen())
@@ -167,6 +168,7 @@ func (a *app) discoveryPress(key, click bool, x, y float64) {
 	}
 	l := discLayout(a, a.discoveries[0].tech)
 	if key || click && (l.ok.has(x, y) || !l.box.has(x, y)) {
+		a.uiOK()
 		a.discoveries = a.discoveries[1:]
 	}
 }
@@ -356,7 +358,7 @@ func (a *app) charging() bool {
 
 // chargedPrompt is the popup: chargedText reflowed to the box.
 func (a *app) chargedPrompt() prompt {
-	box, _, _ := quitPrompt.rects()
+	box := dlgBox
 	cols := int(float64(box.X1-box.X0-4*padX) / ui.Width("m", bigFace))
 	return prompt{reflow(paragraph{false, chargedText}, cols), "OK (Enter)", ""}
 }

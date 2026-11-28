@@ -191,6 +191,7 @@ func (a *app) exploreGo() {
 	if len(a.explored) == 0 {
 		return
 	}
+	a.uiOK()
 	star := a.explored[0].star
 	a.explored = a.explored[1:]
 	for i, sc := range a.stack {
@@ -210,6 +211,7 @@ func (a *app) explorePress(key, click bool, x, y float64) {
 	}
 	l := exploreLayout(a, a.explored[0])
 	if key || click && (l.ok.has(x, y) || !l.box.has(x, y)) {
+		a.uiOK()
 		a.explored = a.explored[1:]
 	}
 }

@@ -54,10 +54,12 @@ var (
 // The project buttons, one per planet-wide project research allows: a
 // column down the big area's right edge (a size-5 grid ends at x 1160,
 // short of 1186), the planitem frame at scale 1. Native px.
+var projColX1 = 1258
+
 const (
-	projColX1, projColY0 = 1258, 238
-	projBtnW, projBtnH   = 72, 56
-	projBtnGap           = 2
+	projColY0          = 238
+	projBtnW, projBtnH = 72, 56
+	projBtnGap         = 2
 )
 
 // projButton is one project button: its item, the colony's verdict
@@ -436,17 +438,31 @@ func (s *planetScreen) start(a *app, it game.Item) error {
 	case s.cellOK:
 		return s.startAt(a, it, s.cell)
 	case s.enqueuing():
-		return s.col.EnqueueOrbital(a.e.Research, it, s.slot)
+		err := s.col.EnqueueOrbital(a.e.Research, it, s.slot)
+		if err == nil {
+			a.uiOK()
+		}
+		return err
 	}
-	return s.col.StartOrbital(a.e.Research, it, s.slot)
+	err := s.col.StartOrbital(a.e.Research, it, s.slot)
+	if err == nil {
+		a.uiOK()
+	}
+	return err
 }
 
 // startAt starts it at cell at, or queues it there while enqueuing.
 func (s *planetScreen) startAt(a *app, it game.Item, at game.Cell) error {
+	var err error
 	if s.enqueuing() {
-		return s.col.Enqueue(a.e.Research, it, at)
+		err = s.col.Enqueue(a.e.Research, it, at)
+	} else {
+		err = s.col.Start(a.e.Research, it, at)
 	}
-	return s.col.Start(a.e.Research, it, at)
+	if err == nil {
+		a.uiOK()
+	}
+	return err
 }
 
 // askCancel puts up the cancel question: what and where, the days left
@@ -582,7 +598,7 @@ func (s *planetScreen) Update(a *app) error {
 		s.rightClick()
 		return nil
 	}
-	if onSpeciesKey(a, keyJustPressed(ebiten.KeyS)) {
+	if onSpeciesKey(a, a.bindDown(bindSpecies)) {
 		return nil
 	}
 	x, y := a.mouse()
@@ -634,7 +650,7 @@ func (s *planetScreen) hoveredShip(a *app) (orbitShip, bool) {
 // orbit, hover, then the chrome (trimming spills) and the panels.
 func (s *planetScreen) Render(a *app, sc *ebiten.Image) {
 	sc.Fill(color.Black)
-	drawSprite(sc, a.spr("17np", 4), float64(planetArea.X0), float64(planetArea.Y0))
+	tilePlanetView(sc, a.spr("17np", 4))
 	s.drawGlobe(a, sc)
 
 	cells, pl := s.planet.Cells(), s.plan()
@@ -708,7 +724,7 @@ func (s *planetScreen) Render(a *app, sc *ebiten.Image) {
 		strokeSquare(sc, x, y, s.hoverColour(a), 2*zoom)
 	}
 
-	drawSprite(sc, a.spr("17np", 0), 0, 0)
+	drawPlanetChrome(sc, a.spr("17np", 0))
 	for i, v := range outputValues(s.colony()) {
 		drawSprite(panelImage(sc, i), a.spr(outputBanks[i], outputFrame(v)), float64(panels[i].X0), float64(panels[i].Y0))
 	}
@@ -756,6 +772,7 @@ func (s *planetScreen) Text(a *app, frame *ebiten.Image) {
 	x, y := at(panels[3].X0+zoom, panels[3].Y0+popRows*popPitch)
 	ui.Print(frame, pop, bigFace, x, y, textColour)
 	pp.text(frame)
+	s.planetInfoText(a, frame)
 	for i, v := range outputValues(s.colony()) {
 		outputBadge(frame, v, panels[i].X1, panels[i].Y1)
 	}
@@ -1154,7 +1171,8 @@ func (s *planetScreen) drawGlobe(a *app, sc *ebiten.Image) {
 	}
 	var op ebiten.DrawImageOptions
 	op.GeoM.Scale(zoom, zoom)
-	op.GeoM.Translate(s.grid.gx, s.grid.gy)
+	gx, gy := gridCentre()
+	op.GeoM.Translate(gx, gy)
 	sp.Draw(sc, &op)
 }
 
@@ -1425,4 +1443,194 @@ func strokeDiamond(dst *ebiten.Image, x, y float64, c color.RGBA, width float32)
 	op := &vector.DrawPathOptions{AntiAlias: true}
 	op.ColorScale.ScaleWithColor(c)
 	vector.StrokePath(dst, diamond(x, y), &vector.StrokeOptions{Width: width, LineJoin: vector.LineJoinMiter, MiterLimit: 4}, op)
+}
+
+// tilePlanetView fills planetArea with 17np frame 4, tiled horizontally
+// when the view is wider than the original 626×358 art.
+func tilePlanetView(dst *ebiten.Image, sp *assets.Sprite) {
+	if sp == nil || sp.Image == nil {
+		return
+	}
+	area := planetArea
+	srcW := sp.Image.Bounds().Dx() * zoom
+	if srcW < 1 {
+		return
+	}
+	clip := dst.SubImage(image.Rect(area.X0, area.Y0, area.X1, area.Y1)).(*ebiten.Image)
+	for x := area.X0; x < area.X1; x += srcW {
+		drawSprite(clip, sp, float64(x), float64(area.Y0))
+	}
+}
+
+// tilePlanetEdge tiles the sprite rectangle (sx,sy,sw,sh) in original
+// pixels across the dest bar [dx,dx+dw)×[dy,dy+dh).
+func tilePlanetEdge(dst *ebiten.Image, sp *assets.Sprite, sx, sy, sw, sh, dx, dy, dw, dh int) {
+	if sp == nil || sp.Image == nil || dw < 1 || dh < 1 || sw < 1 || sh < 1 {
+		return
+	}
+	b := sp.Image.Bounds()
+	src := image.Rect(b.Min.X+sx, b.Min.Y+sy, b.Min.X+sx+sw, b.Min.Y+sy+sh)
+	sub := sp.Image.SubImage(src).(*ebiten.Image)
+	tileW := sw * zoom
+	syScale := float64(dh) / float64(sh)
+	clip := dst.SubImage(image.Rect(dx, dy, dx+dw, dy+dh)).(*ebiten.Image)
+	for x := 0; x < dw; x += tileW {
+		var op ebiten.DrawImageOptions
+		op.GeoM.Translate(float64(sp.Offset.X), float64(sp.Offset.Y))
+		op.GeoM.Scale(zoom, syScale)
+		op.GeoM.Translate(float64(dx+x), float64(dy))
+		clip.DrawImage(sub, &op)
+	}
+}
+
+// drawPlanetChrome paints 17np frame 0, split at the project panel so the
+// right frame moves with the widescreen pad. The top and bottom bars are
+// tiled across the gap from a clean stretch of the outer border, without
+// stretching corners or smearing the pop panel's edge.
+func drawPlanetChrome(dst *ebiten.Image, sp *assets.Sprite) {
+	pad := screenW - baseW
+	if pad <= 0 || sp == nil || sp.Image == nil {
+		drawSprite(dst, sp, 0, 0)
+		return
+	}
+	drawSplitChrome(dst, sp, planetChromeSplit, planetArea.Y0, planetArea.Y1)
+	// The split tiles 0..planetArea.Y0 with a 16-orig strip that includes
+	// the pop panel's right edge. Fill that row and retile the thin frames
+	// from a clean stretch of the outer border (x 8..24).
+	fillRectWith(dst, rect{planetChromeSplit, panels[0].Y0, planetChromeSplit + pad, panels[0].Y1}, color.RGBA{12, 32, 48, 255})
+	tilePlanetEdge(dst, sp, 8, 0, 16, 7, planetChromeSplit, 0, pad, panels[0].Y0)
+	if planetArea.Y0 > panels[0].Y1 {
+		tilePlanetEdge(dst, sp, 8, 107, 16, 8, planetChromeSplit, panels[0].Y1, pad, planetArea.Y0-panels[0].Y1)
+	}
+	if planetInfo.X1 > planetInfo.X0 {
+		drawFramedPanel(dst, sp, planetInfo)
+	}
+}
+
+// drawFramedPanel 9-slices the original project panel's chrome into r.
+func drawFramedPanel(dst *ebiten.Image, sp *assets.Sprite, r rect) {
+	if sp == nil || sp.Image == nil || r.X1 <= r.X0 || r.Y1 <= r.Y0 {
+		return
+	}
+	src := image.Rect(463, 7, 633, 107)
+	edge := 8
+	if src.Dx() < 2*edge || src.Dy() < 2*edge {
+		return
+	}
+	b := sp.Image.Bounds()
+	src = src.Add(b.Min)
+	part := func(sr image.Rectangle, dx, dy int) {
+		sub := sp.Image.SubImage(sr).(*ebiten.Image)
+		var op ebiten.DrawImageOptions
+		op.GeoM.Translate(float64(sp.Offset.X), float64(sp.Offset.Y))
+		op.GeoM.Scale(zoom, zoom)
+		op.GeoM.Translate(float64(dx), float64(dy))
+		dst.DrawImage(sub, &op)
+	}
+	tile := func(sr image.Rectangle, dx, dy, dw, dh int) {
+		if dw < 1 || dh < 1 {
+			return
+		}
+		sub := sp.Image.SubImage(sr).(*ebiten.Image)
+		sw, sh := sr.Dx(), sr.Dy()
+		clip := dst.SubImage(image.Rect(dx, dy, dx+dw, dy+dh)).(*ebiten.Image)
+		for y := 0; y < dh; y += sh * zoom {
+			for x := 0; x < dw; x += sw * zoom {
+				var op ebiten.DrawImageOptions
+				op.GeoM.Translate(float64(sp.Offset.X), float64(sp.Offset.Y))
+				op.GeoM.Scale(zoom, zoom)
+				op.GeoM.Translate(float64(dx+x), float64(dy+y))
+				clip.DrawImage(sub, &op)
+			}
+		}
+	}
+	part(image.Rect(src.Min.X, src.Min.Y, src.Min.X+edge, src.Min.Y+edge), r.X0, r.Y0)
+	part(image.Rect(src.Max.X-edge, src.Min.Y, src.Max.X, src.Min.Y+edge), r.X1-edge*zoom, r.Y0)
+	part(image.Rect(src.Min.X, src.Max.Y-edge, src.Min.X+edge, src.Max.Y), r.X0, r.Y1-edge*zoom)
+	part(image.Rect(src.Max.X-edge, src.Max.Y-edge, src.Max.X, src.Max.Y), r.X1-edge*zoom, r.Y1-edge*zoom)
+	en := edge * zoom
+	tile(image.Rect(src.Min.X+edge, src.Min.Y, src.Max.X-edge, src.Min.Y+edge), r.X0+en, r.Y0, r.X1-r.X0-2*en, en)
+	tile(image.Rect(src.Min.X+edge, src.Max.Y-edge, src.Max.X-edge, src.Max.Y), r.X0+en, r.Y1-en, r.X1-r.X0-2*en, en)
+	tile(image.Rect(src.Min.X, src.Min.Y+edge, src.Min.X+edge, src.Max.Y-edge), r.X0, r.Y0+en, en, r.Y1-r.Y0-2*en)
+	tile(image.Rect(src.Max.X-edge, src.Min.Y+edge, src.Max.X, src.Max.Y-edge), r.X1-en, r.Y0+en, en, r.Y1-r.Y0-2*en)
+	fillRectWith(dst, rect{r.X0 + en, r.Y0 + en, r.X1 - en, r.Y1 - en}, color.RGBA{12, 32, 48, 255})
+}
+
+func squareCounts(p *game.Planet) (white, ind, pros, res, black, built int) {
+	if p == nil {
+		return
+	}
+	for _, c := range p.Cells() {
+		sq := p.Surface[c]
+		if sq == nil {
+			continue
+		}
+		switch sq.Kind {
+		case game.White:
+			white++
+		case game.BonusIndustry:
+			ind++
+		case game.BonusProsperity:
+			pros++
+		case game.BonusResearch:
+			res++
+		case game.Black:
+			black++
+		}
+		if sq.Item != game.NoItem {
+			built++
+		}
+	}
+	return
+}
+
+func (s *planetScreen) planetInfoText(a *app, frame *ebiten.Image) {
+	r := planetInfo
+	if r.X1 <= r.X0 || s.planet == nil {
+		return
+	}
+	pad := 10
+	x := float64(r.X0 + pad)
+	y := float64(r.Y0 + pad)
+	lh := bigFace.Size * 1.25
+	sh := smallFace.Size * 1.25
+	title := fmt.Sprintf("%s, size %d", s.planet.Type.String(), s.planet.Size)
+	if s.planet.Lush {
+		title += ", lush"
+	}
+	ui.Print(frame, fitWidth(title, float64(r.X1-r.X0-2*pad), bigFace), bigFace, x, y, footColour)
+	y += lh
+	ui.Print(frame, fmt.Sprintf("%d squares", len(s.planet.Cells())), smallFace, x, y, textColour)
+	y += sh + 4
+	if s.veiled {
+		ui.Print(frame, "surface hidden", smallFace, x, y, dim(textColour, 0.7))
+		return
+	}
+	w, ind, pros, res, black, built := squareCounts(s.planet)
+	line := func(label string, n int, c color.RGBA) {
+		ui.Print(frame, fmt.Sprintf("%s  %d", label, n), smallFace, x, y, c)
+		y += sh
+	}
+	// Two columns when the box is wide enough.
+	colW := (r.X1 - r.X0 - 2*pad) / 2
+	if colW >= 140 {
+		x2 := x + float64(colW)
+		y0 := y
+		ui.Print(frame, fmt.Sprintf("White  %d", w), smallFace, x, y, color.RGBA{205, 205, 205, 255})
+		ui.Print(frame, fmt.Sprintf("Industry  %d", ind), smallFace, x2, y, color.RGBA{200, 80, 70, 255})
+		y += sh
+		ui.Print(frame, fmt.Sprintf("Prosperity  %d", pros), smallFace, x, y, color.RGBA{80, 180, 80, 255})
+		ui.Print(frame, fmt.Sprintf("Research  %d", res), smallFace, x2, y, color.RGBA{80, 110, 230, 255})
+		y += sh
+		ui.Print(frame, fmt.Sprintf("Black  %d", black), smallFace, x, y, color.RGBA{160, 160, 160, 255})
+		ui.Print(frame, fmt.Sprintf("Buildings  %d", built), smallFace, x2, y, textColour)
+		_ = y0
+		return
+	}
+	line("White", w, color.RGBA{205, 205, 205, 255})
+	line("Industry", ind, color.RGBA{200, 80, 70, 255})
+	line("Prosperity", pros, color.RGBA{80, 180, 80, 255})
+	line("Research", res, color.RGBA{80, 110, 230, 255})
+	line("Black", black, color.RGBA{160, 160, 160, 255})
+	line("Buildings", built, textColour)
 }

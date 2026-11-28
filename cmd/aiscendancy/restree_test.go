@@ -86,8 +86,8 @@ func treeApp(t *testing.T) (*app, *researchScreen) {
 }
 
 // A click (press, release without moving) on a studiable root's centre
-// studies it and hovers it; a locked tech is neither drawn nor hovered nor
-// picked at its projected centre.
+// studies it and hovers it; a locked tech is drawn (dimmed) and can be
+// inspected, but a click does not start it.
 func TestTreeClick(t *testing.T) {
 	a, s := treeApp(t)
 	r := a.e.Research
@@ -119,30 +119,33 @@ func TestTreeClick(t *testing.T) {
 		t.Errorf("click on %v: topic %v", root, r.Topic)
 	}
 
-	// The locked techs: none drawn; at a locked one's centre, no pick.
+	// Every tech is drawn, including locked ones.
 	shown := map[game.Tech]bool{}
 	for _, b := range s.bubbles(r) {
 		shown[b.t] = true
 	}
+	for tech := range game.NumTechs {
+		if !shown[tech] {
+			t.Errorf("%v not drawn", tech)
+		}
+	}
 	tried := 0
 	for tech := range game.NumTechs {
 		if r.Known[tech] || r.CanStudy(tech) || tech == r.Topic {
-			if !shown[tech] {
-				t.Errorf("%v not drawn", tech)
-			}
 			continue
-		}
-		if shown[tech] {
-			t.Errorf("locked %v drawn", tech)
 		}
 		s.yaw, s.yc = resTree[tech].theta, -float64(resTree[tech].level)*resLevelH
 		q := s.treeProject(tech)
 		s.treeInput(a, q.X, q.Y, true, false, false, 0, 0, 0)
 		s.treeInput(a, q.X, q.Y, false, true, false, 0, 0, 0)
-		if r.Topic != root || s.hover == tech {
-			t.Errorf("locked %v: topic %v, hover %v", tech, r.Topic, s.hover)
+		if r.Topic != root {
+			t.Errorf("locked %v moved the topic to %v", tech, r.Topic)
+		}
+		if s.sel != tech {
+			t.Errorf("locked %v: sel %v, want the tech (inspect, not study)", tech, s.sel)
 		}
 		tried++
+		break // one is enough: many locked centres overlap neighbours
 	}
 	if tried == 0 {
 		t.Error("no locked tech tried")
@@ -217,13 +220,13 @@ func TestTreeSteer(t *testing.T) {
 	if s.treeFocal() != cam.MinFocal {
 		t.Errorf("zoomed out: focal %.0f", s.treeFocal())
 	}
-	// R: back to Enter's view.
-	pressing(t, ebiten.KeyR)
+	// B: back to Enter's view (Select current).
+	pressing(t, ebiten.KeyB)
 	if err := s.Update(a); err != nil {
 		t.Fatal(err)
 	}
 	if s.treeFocal() != resFocal || s.yaw != resTree[tech].theta || s.yc != -float64(resTree[tech].level)*resLevelH {
-		t.Errorf("R: focal %.0f yaw %.3f yc %.3f", s.treeFocal(), s.yaw, s.yc)
+		t.Errorf("B: focal %.0f yaw %.3f yc %.3f", s.treeFocal(), s.yaw, s.yc)
 	}
 }
 

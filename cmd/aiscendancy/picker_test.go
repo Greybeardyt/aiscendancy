@@ -180,12 +180,13 @@ func TestPlanetCancelProject(t *testing.T) {
 	}
 }
 
-// Every prompt is the structure dialog's box, its answers the button
-// bar's halves, side by side and apart (two answers; no "" is OK alone).
+// A generic prompt uses the structure dialog's box, its answers the
+// button bar's halves, side by side and apart (two answers; no "" is
+// OK alone). The quit/menu dialog has its own taller, centred frame.
 func TestQuitPromptRects(t *testing.T) {
 	b, y, n := (prompt{[]string{"a", "b", "c"}, "y", "n"}).rects()
-	if quitBox != dlgBox || b != dlgBox || y.X0 != dlgBar.X0 || n.X1 != dlgBar.X1 || y.X1 != n.X0 || y.Y0 != dlgBar.Y0 || n.Y1 != dlgBar.Y1 || quitYes != y || quitNo != n {
-		t.Errorf("prompt %v %v %v, quit %v %v %v", b, y, n, quitBox, quitYes, quitNo)
+	if b != dlgBox || y.X0 != dlgBar.X0 || n.X1 != dlgBar.X1 || y.X1 != n.X0 || y.Y0 != dlgBar.Y0 || n.Y1 != dlgBar.Y1 {
+		t.Errorf("prompt %v %v %v, box %+v bar %+v", b, y, n, dlgBox, dlgBar)
 	}
 }
 

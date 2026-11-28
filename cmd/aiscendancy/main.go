@@ -17,7 +17,9 @@
 // F5 saves (package save), F9 loads the -save file back. The window plays
 // empire 0 by hand, package bot every other one (and the player's when
 // saved with one). Space ends the day on any screen, Tab toggles the log.
-// The skeleton is app.go (the stack, the 1280x960 frame, -shot).
+// The skeleton is app.go (the stack, the logical frame, -shot). The
+// canvas is 1280×960 (4:3) unless Settings → Video enables widescreen
+// (1708×960).
 package main
 
 import (
@@ -138,19 +140,30 @@ func main() {
 	star := flag.Int("star", -1, "with -load, open on this star's system (index in the cluster)")
 	planet := flag.Int("planet", -1, "with -star, open on this planet of the system (index from 0)")
 	shot := flag.String("shot", "", "render one frame to this PNG and exit")
+	quitting := flag.Bool("quitting", false, "with -shot, show the quit/menu dialog")
 	top := flag.String("screen", "", "with -load, open this screen over the stack: planets, fleet, log, research, species, stats, designs, save, load")
 	savePath := flag.String("save", save.DefaultPath(), "where F5 saves and F9 loads")
 	load := flag.String("load", "", "start from this save (cmd/mksave makes one) instead of the opening; the player's bot plays iff it was saved with one")
 	reveal := flag.Bool("reveal", false, "cheat: the player's empire explores every star (planets, lanes, the other empires' ships and colonies; saved with it) and scans every ship (designs, hull, energy)")
 	genome := flag.String("genome", "", "every fresh bot (a new game's, a save's empire without one) plays this genome (cmd/fuzz -o); a loaded save's bots keep theirs")
 	journalPath := flag.String("journal", "", "append every action taken in the game, the player's and the bots', to this JSON Lines file (package journal); none when empty")
-	config := flag.String("config", configDefault, "standing flag values and the sound settings (music, volume, music-gap, sfx: there only), a JSON object keyed by flag name (config.go, aiscendancy.json.example); the command line wins")
-	// The settings panel's keys: in the config file only (config.go).
+	fullscreen := flag.Bool("fullscreen", true, "start fullscreen (F11 or Alt+Enter toggles it)")
+	config := flag.String("config", configDefault, "standing flag values and the settings (sound and video: music, volume, music-gap, sfx, voice, intro-voiceover, widescreen, scale, filter, vsync, window-width, window-height: the last of those there only; fullscreen is also a command-line flag), a JSON object keyed by flag name (config.go, aiscendancy.json.example); the command line wins")
+	// The settings panel's keys: in the config file only (config.go),
+	// except fullscreen, which is also a command-line flag.
 	sound := flag.NewFlagSet("settings", flag.ContinueOnError)
 	music := sound.Bool("music", true, "play the original's music (F3 toggles it); false starts muted")
 	volume := sound.Float64("volume", 0.6, "music volume, 0..1")
 	musicGap := sound.Duration("music-gap", 3*time.Minute, "silence between two tunes")
 	sfxVolume := sound.Float64("sfx", 0.6, "sound effects volume, 0..1 (0: none)")
+	voiceVol := sound.Float64("voice", 0.6, "introduction voice-over volume, 0..1")
+	introVO := sound.Bool("intro-voiceover", true, "play the introduction voice-over when voiceover/intro_vo.ogg is beside the exe")
+	wide := sound.Bool("widescreen", false, "16:9 logical canvas (settings Video tab)")
+	scaleName := sound.String("scale", "fit", "how the canvas fits the window: fit, integer or stretch (settings)")
+	filterName := sound.String("filter", "nearest", "blit filter: nearest or linear (settings)")
+	vsync := sound.Bool("vsync", true, "vertical sync (settings)")
+	winW := sound.Int("window-width", 1280, "window width when windowed (settings)")
+	winH := sound.Int("window-height", 960, "window height when windowed (settings)")
 	flag.Parse()
 	named := false
 	flag.Visit(func(f *flag.Flag) { named = named || f.Name == "config" })
@@ -167,7 +180,22 @@ func main() {
 	a.savePath, a.reveal = *savePath, *reveal
 	a.lastPath = filepath.Join(filepath.Dir(*savePath), lastFile)
 	a.configPath = *config
-	a.set = settings{music: *music, volume: min(max(*volume, 0), 1), sfx: min(max(*sfxVolume, 0), 1), gap: max(*musicGap, 0), game: *dir, save: *savePath}
+	if km, err := loadKeymap(*config); err != nil {
+		log.Fatal(err)
+	} else {
+		a.bind, a.bindSet = km, true
+	}
+	a.set = settings{
+		music: *music, volume: min(max(*volume, 0), 1), sfx: min(max(*sfxVolume, 0), 1), voice: min(max(*voiceVol, 0), 1), introVO: *introVO, gap: max(*musicGap, 0),
+		game: *dir, save: *savePath,
+		fullscreen: *fullscreen && *shot == "",
+		wide:       *wide,
+		scale:      parseScaleMode(*scaleName),
+		filter:     parseFilterMode(*filterName),
+		vsync:      *vsync,
+		winW:       *winW, winH: *winH,
+	}
+	a.applyVideo()
 	if *genome != "" {
 		if a.genome, err = bot.ReadGenome(*genome); err != nil {
 			log.Fatal(err)
@@ -200,14 +228,29 @@ func main() {
 		a.toastFor(fmt.Sprintf("loaded %s, day %d", *load, a.e.Day), false)
 	}
 	a.open(ss)
+	if *quitting {
+		a.quitting = true
+	}
 	if *shot == "" {
 		a.music, a.sfx = newJukebox(as.Game, *music, *volume, *musicGap, *sfxVolume)
 	}
 
-	ebiten.SetWindowSize(screenW, screenH)
-	// A bigger window scales the fixed layout (Layout).
+	if !a.set.fullscreen {
+		ww, wh := a.set.winW, a.set.winH
+		if ww < 1 {
+			ww = baseW
+		}
+		if wh < 1 {
+			wh = baseH
+		}
+		ebiten.SetWindowSize(ww, wh)
+	} else {
+		ebiten.SetWindowSize(baseW, baseH)
+	}
+	// A bigger window is scaled by the Video tab's scale mode (Layout, Draw).
 	ebiten.SetWindowResizingMode(ebiten.WindowResizingModeEnabled)
 	ebiten.SetWindowTitle("AIscendancy")
+	ebiten.SetFullscreen(a.set.fullscreen)
 	if icon := windowIcon(as); icon != nil {
 		ebiten.SetWindowIcon(icon)
 	}

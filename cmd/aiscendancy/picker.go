@@ -192,11 +192,13 @@ func (p *picker) choose(a *app, s *planetScreen, i int) error {
 	c := p.cs[i]
 	if c.err == nil && c.item == game.Ship { // the ship builder, at this colony
 		s.pick = nil
+		a.uiClick()
 		a.push(newDesignScreenFor(s.col, freshTemplate()))
 		return nil
 	}
 	if c.err == nil && p.surface {
 		s.placeItem, s.pick = c.item, nil
+		a.uiClick()
 		return nil
 	}
 	err := c.err
@@ -224,11 +226,13 @@ func (p *picker) update(a *app, s *planetScreen) error {
 	switch {
 	case inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonRight):
 		s.pick = nil
+		a.uiCancel()
 	case !inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft):
 	case p.hover >= 0:
 		p.choose(a, s, p.hover) // its error is in the footer
 	case !p.box().has(x, y):
 		s.pick = nil
+		a.uiCancel()
 	}
 	return nil
 }

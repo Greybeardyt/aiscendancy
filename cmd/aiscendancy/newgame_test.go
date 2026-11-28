@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/rewk/aiscendancy/assets"
@@ -56,25 +57,109 @@ func TestNewGameCycles(t *testing.T) {
 	}
 }
 
-// A click on list line i picks species i; the strip above the list and
-// the list's blank bottom pick nothing.
+// A click on list line i picks species i; the last line is Random; the
+// strip above the list and the list's blank bottom pick nothing.
 func TestNewGamePickSpecies(t *testing.T) {
 	s := newNewGameScreen()
 	x := float64(ngList.X0+ngList.X1) / 2
 	for i := range int(game.NumSpecies) {
 		s.click(nil, x, ngLineY(i))
-		if s.species != game.Species(i) {
-			t.Fatalf("line %d picked %s", i, s.species)
+		if s.species != game.Species(i) || s.random {
+			t.Fatalf("line %d picked %s random %v", i, s.species, s.random)
 		}
 		if l, _ := s.pick(x, ngLineY(i)); l != i {
 			t.Fatalf("line %d hovers %d", i, l)
 		}
 	}
-	for _, y := range []float64{float64(ngTitle.Y0 + 5), ngLineY(int(game.NumSpecies)), float64(ngList.Y1 - 1)} {
+	s.click(nil, x, ngLineY(ngRandomLine))
+	if !s.random {
+		t.Fatal("Random line did not select Random")
+	}
+	if l, _ := s.pick(x, ngLineY(ngRandomLine)); l != ngRandomLine {
+		t.Fatalf("Random hovers %d", l)
+	}
+	bottom := float64(ngList.Y0+padY) + float64(ngRandomLine+1)*ngPitch
+	if bottom > float64(ngList.Y1) {
+		t.Fatalf("Random line overflows the list: bottom %.1f > %d", bottom, ngList.Y1)
+	}
+	for _, y := range []float64{float64(ngTitle.Y0 + 5), float64(ngList.Y1 - 1)} {
 		if l, h := s.pick(x, y); l >= 0 || h >= 0 {
 			t.Fatalf("y %.0f picks line %d hole %d", y, l, h)
 		}
 	}
+}
+
+// Random hides the race until Begin, then rolls one from every playable
+// species off the game seed (the same seed always yields the same race)
+// and leaves that race out of the AI seats.
+func TestNewGameRandomSpecies(t *testing.T) {
+	s := newNewGameScreen()
+	x := float64(ngList.X0+ngList.X1) / 2
+	if s.random {
+		t.Fatal("Random on by default")
+	}
+	s.click(nil, x, ngLineY(int(game.Orfa)))
+	s.click(nil, x, ngLineY(ngRandomLine))
+	if !s.random || s.species != game.Orfa {
+		t.Fatalf("Random: random %v species %s, want Orfa kept hidden", s.random, s.species)
+	}
+	for _, l := range ngRandomFacts() {
+		for sp := range game.NumSpecies {
+			if name := sp.String(); len(name) > 0 && containsFold(l, name) {
+				t.Fatalf("mystery line %q names %s", l, name)
+			}
+		}
+	}
+
+	s.click(nil, x, ngLineY(int(game.Mebes)))
+	if s.random || s.species != game.Mebes {
+		t.Fatalf("a named race after Random: random %v species %s", s.random, s.species)
+	}
+
+	if got, want := rollRandomSpecies(7), rollRandomSpecies(7); got != want {
+		t.Fatalf("seed 7 rolled %s then %s", got, want)
+	}
+	// A handful of seeds should not all be the same species.
+	seen := map[game.Species]bool{}
+	for seed := uint64(1); seed <= 40; seed++ {
+		sp := rollRandomSpecies(seed)
+		if sp < 0 || sp >= game.NumSpecies {
+			t.Fatalf("seed %d rolled %d, out of range", seed, sp)
+		}
+		seen[sp] = true
+	}
+	if len(seen) < 8 {
+		t.Fatalf("40 seeds covered %d species, want a spread", len(seen))
+	}
+
+	a := &app{}
+	a.open([]screen{newNewGameScreen()})
+	s = top[*newGameScreen](t, a)
+	s.seed, s.density, s.empires, s.colour = 7, game.Sparse, 4, game.Blue
+	s.click(a, x, ngLineY(ngRandomLine))
+	hx, hy := ngHoleCentre(beginHole)
+	s.click(a, hx, hy)
+
+	want := rollRandomSpecies(7)
+	if !a.inGame() || a.e.Species != want || a.g.Seed != 7 || len(a.g.Empires) != 4 {
+		t.Fatalf("game: player %v seed %d empires %d, want %s", a.e.Species, a.g.Seed, len(a.g.Empires), want)
+	}
+	picked := game.PickSpecies(7, want, 4)
+	for i, e := range a.g.Empires {
+		if e.Species != picked[i] {
+			t.Fatalf("empire %d is %s, want %s", i, e.Species, picked[i])
+		}
+		if i > 0 && e.Species == want {
+			t.Fatalf("AI empire %d also has the player's %s", i, want)
+		}
+	}
+	if in := top[*introScreen](t, a); in.species != want || in.colour != game.Blue {
+		t.Fatalf("introduction of %s in colour %d, want %s", in.species, in.colour, want)
+	}
+}
+
+func containsFold(s, sub string) bool {
+	return strings.Contains(strings.ToLower(s), strings.ToLower(sub))
 }
 
 // A click in the preview draws a new seed in 1..maxSeed; a click in the

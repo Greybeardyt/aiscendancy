@@ -11,14 +11,17 @@ import (
 )
 
 // The sound effects (docs/screens.md "Sound effects"): the original's
-// soundfx.txt files, on the music's card at the config's sfx volume (0: none). Only
-// these play (never button.voc, the click's ting):
+// soundfx.txt files, on the music's card at the config's sfx volume (0: none).
+// Combat and motion play these:
 // blueexit when a ship the system screen draws enters or leaves a lane,
 // red or blue (redexit is shield.voc's bytes, a placeholder); trust01
 // when ships move, trust02 when a Large or Enormous hull is among them;
 // a replayed shot's weapon (gbNN) as it takes off, its hit (ghNN) or the
 // shield's as it lands (shotCues); bounceSound off a barred orbit
 // (bounce.go); destroy as a round's blasts and razings start.
+// UI clicks, confirms and cancels are sfx.ui (uisound.go): button.voc
+// for the click when it loads, else a short synth, and a synth chime
+// and tick, at uiVolume of the sfx volume.
 const (
 	laneSound   = "blueexit"
 	smallThrust = "trust01"
@@ -88,11 +91,26 @@ func (o *otoDevice) effect(name string, volume float64) (voice, error) {
 	if err := o.open(); err != nil {
 		return nil, err
 	}
-	t, err := sound.Effect(o.g, name)
+	t, err := o.uiTrack(name)
 	if err != nil {
-		return nil, err
+		t, err = sound.Effect(o.g, name)
+		if err != nil {
+			return nil, err
+		}
 	}
 	return stopOnClose(o.d.PlayAt(t, volume)), nil
+}
+
+// uiTrack is a fresh Track of a cached UI sound, error if name is none.
+func (o *otoDevice) uiTrack(name string) (*sound.Track, error) {
+	if o.ui == nil {
+		o.ui = loadUISounds(o.g)
+	}
+	raw, ok := o.ui[name]
+	if !ok {
+		return nil, fmt.Errorf("no ui sound %s", name)
+	}
+	return sound.NewTrack(raw), nil
 }
 
 // cue is effect name due at s's tick t; lane marks a flare's, which a

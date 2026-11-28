@@ -390,7 +390,7 @@ func (s *planetsScreen) Update(a *app) error {
 	}
 	s.off = keyScroll(s.off, planetsRows())
 	s.scroll(a, 0) // colonies may have gone since
-	if onSpeciesKey(a, inpututil.IsKeyJustPressed(ebiten.KeyS)) {
+	if onSpeciesKey(a, a.bindDown(bindSpecies)) {
 		return nil
 	}
 	if pressed {

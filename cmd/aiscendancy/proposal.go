@@ -140,18 +140,30 @@ func (a *app) proposalDo(act proposalAct) {
 	o := a.proposals[0]
 	a.proposals = a.proposals[1:]
 	switch act {
-	case propAccept, propRefuse:
+	case propAccept:
+		a.uiOK()
 		before := a.e.Research.Known
-		reps, err := a.g.Answer(o, act == propAccept)
+		reps, err := a.g.Answer(o, true)
+		a.learnt(before, a.record(reps))
+		if err != nil {
+			a.toastFor(err.Error(), true)
+		}
+	case propRefuse:
+		a.uiCancel()
+		before := a.e.Research.Known
+		reps, err := a.g.Answer(o, false)
 		a.learnt(before, a.record(reps))
 		if err != nil {
 			a.toastFor(err.Error(), true)
 		}
 	case propTalk:
+		a.uiClick()
 		if s, ok := a.top().(*negotiateScreen); ok && s.j == o.From {
 			return
 		}
 		a.push(newNegotiateScreen(o.From))
+	default:
+		a.uiClick() // postpone
 	}
 }
 

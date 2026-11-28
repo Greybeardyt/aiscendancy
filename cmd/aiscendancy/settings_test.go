@@ -17,7 +17,7 @@ func mid(r rect) (float64, float64) { return float64(r.X0+r.X1) / 2, float64(r.Y
 // The settings panel: F2 opens it; a press toggles the music (the
 // jukebox follows), − and + step the gap within 0..gapMax, a drag on a
 // slider sets its volume snapped to volStep; Cancel restores the opening
-// values and writes nothing; Done writes the four keys into the config
+// values and writes nothing; Done writes the sound and video keys into the config
 // file, keeping its others; Esc keeps too, nothing written when unchanged.
 func TestSettings(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "aiscendancy.json")
@@ -26,7 +26,7 @@ func TestSettings(t *testing.T) {
 	}
 	deck := &fakeDeck{}
 	a := &app{configPath: cfg, music: &jukebox{dev: deck, on: true}}
-	a.set = settings{music: true, volume: 0.6, sfx: 0.5, gap: time.Minute}
+	a.set = settings{music: true, volume: 0.6, sfx: 0.5, voice: 0.6, introVO: true, gap: time.Minute}
 	if a.settingsInput(false, false, false, false, 0, 0) || a.setUp != nil {
 		t.Fatal("up without F2")
 	}
@@ -66,9 +66,13 @@ func TestSettings(t *testing.T) {
 	if a.set.volume != 0.25 || a.setUp.drag != setNone {
 		t.Errorf("volume %v, drag %d after the release", a.set.volume, a.setUp.drag)
 	}
+	press(setCtrl(setIntroVO))
+	if a.set.introVO {
+		t.Error("intro voiceover still on after the toggle")
+	}
 
 	press(setCancel)
-	if a.setUp != nil || a.set != (settings{music: true, volume: 0.6, sfx: 0.5, gap: time.Minute}) || !a.music.on {
+	if a.setUp != nil || a.set != (settings{music: true, volume: 0.6, sfx: 0.5, voice: 0.6, introVO: true, gap: time.Minute}) || !a.music.on {
 		t.Fatalf("Cancel: up %v, %+v, music %v", a.setUp != nil, a.set, a.music.on)
 	}
 	if b, _ := os.ReadFile(cfg); string(b) != `{"game": "/g", "volume": 0.6}` {
@@ -96,7 +100,11 @@ func TestSettings(t *testing.T) {
 	if err := json.Unmarshal(b, &m); err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]any{"game": "/g", "music": false, "volume": 0.6, "sfx": 0.5, "music-gap": "1m30s"}
+	want := map[string]any{
+		"game": "/g", "music": false, "volume": 0.6, "sfx": 0.5, "intro-voiceover": true, "music-gap": "1m30s",
+		"fullscreen": false, "widescreen": false, "scale": "fit", "filter": "nearest", "vsync": false,
+		"window-width": float64(1280), "window-height": float64(960),
+	}
 	if len(m) != len(want) {
 		t.Errorf("config %s", b)
 	}

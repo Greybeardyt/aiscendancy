@@ -23,7 +23,7 @@ import (
 // ugly) in the colours of a capture of the original's: white on navy,
 // the key letter in the frame's teal. Ours plays five: Play Introduction
 // (movie.go), New Game, Resume Last Game (lastFile, saveLast's), Load
-// Saved Game, Settings (settings.go) in Save Game's slot, Exit to DOS;
+// Saved Game, Settings (settings.go) in Save Game's slot, Exit to Desktop;
 // Tutorial is drawn dimmed, dead.
 const (
 	openPicture = "data/0opening.gif"
@@ -63,7 +63,7 @@ var openWords = [numOpenLabels]struct {
 	key  int
 }{
 	{"Play Introduction", 5}, {"Tutorial", 0}, {"New Game", 0}, {"Resume Last Game", 0},
-	{"Load Saved Game", 0}, {"Settings", 0}, {"Exit to DOS", 1},
+	{"Load Saved Game", 0}, {"Settings", 0}, {"Exit to Desktop", 1},
 }
 
 // openKeys are the live labels' keys, the key letters (Alt is ignored).
@@ -127,24 +127,27 @@ func (s *openingScreen) Update(a *app) error {
 }
 
 // choose plays label k: the introduction and Load open over the opening,
-// New Game replaces it (no way back), Resume loads lastPath, Exit
+// New Game opens over it (Esc returns here), Resume loads lastPath, Exit
 // quits.
 func (s *openingScreen) choose(a *app, k int) error {
+	if k == openExit {
+		a.uiCancel()
+		return ebiten.Termination
+	}
+	if k != openSettings {
+		a.uiClick()
+	}
 	switch k {
 	case openIntro:
 		a.push(newMovieScreen())
 	case openNew:
-		clear(a.stack)
-		a.stack = nil
-		a.open([]screen{newNewGameScreen()})
+		a.push(newNewGameScreen())
 	case openResume:
 		a.loadPath(a.lastPath)
 	case openLoad:
 		a.push(newSlotsScreen(false))
 	case openSettings:
 		a.openSettings()
-	case openExit:
-		return ebiten.Termination
 	}
 	return nil
 }

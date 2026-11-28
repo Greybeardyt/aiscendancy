@@ -147,12 +147,18 @@ keyed by flag name, encoding/json, no hand parser).
 
 **Settings** (`settings.go`): a modal panel over any screen,
 opened by F2, the opening's Settings, the quit prompt's Settings
-button. Music On/Off, the music's and the effects' volumes (sliders by
+button, with Sound and Video tabs (Sound is the default). Music On/Off, the music's and the effects' volumes (sliders by
 5 %), the silence between tunes (− / + by 30 s, 0 to 10 min), each
 applied at once (the playing tune's volume too, an effect played as the
 effects' slider is let go); the game directory, the save file and the
-settings file shown, edited in the file only. Done (Esc, Enter, F2, the
-back button) writes the four keys `music`, `volume`, `sfx`, `music-gap`
+settings file shown, edited in the file only. The Video tab holds
+Fullscreen, Aspect (Original 4:3 or Widescreen 16:9, a 1708×960 canvas
+that grows the system, starmap and list views and the research tree;
+fixed chrome screens stay 4:3 and are pillarboxed with a starfield),
+Scale (Fit, Integer, Stretch), Filter (Nearest, Linear), VSync, and a
+windowed size. F11 / Alt+Enter also toggle fullscreen and write it to
+the config. Done (Esc, Enter, F2, the
+back button) writes the sound and video keys
 into the config file (`-config`, else `./aiscendancy.json`, made if
 absent), keeping its other keys, sorted and indented, through a
 temporary file (a file that does not parse is left alone, the failure
@@ -164,10 +170,12 @@ failure (no ALSA device) or a missing tune is logged once and the game
 carries on muted. victory is not played (no victory screen); intro00/01
 are the introduction's (below, Opening).
 
-**Sound effects** (`sfx.go`): of `soundfx.txt`'s 86 only
-four play, on the system screen, at the config's `sfx` 0..1 (0.6, 0 for none; F3
-leaves them on). Never `button`, the original's ting on every
-click. `blueexit` with every lane flare, red and blue alike, entering or
+**Sound effects** (`sfx.go`): of `soundfx.txt`'s 86 the system screen
+plays the combat and motion cues at the config's `sfx` 0..1 (0.6, 0 for none; F3
+leaves them on). UI clicks, confirms and cancels (`uisound.go`) play at
+half that volume: the click is `button` (the original's ting) when it
+loads, else a short synth, plus a synth chime and a lower cancel tick;
+not on every mouse motion, and not on each auto-advanced day. `blueexit` with every lane flare, red and blue alike, entering or
 coming out (`redexit` is `shield.voc`'s bytes, it does not fit);
 `trust01` when a hand hop or a replayed move phase (a round's, the
 close's) moves ships the player sees, `trust02` when a Large or Enormous
@@ -672,7 +680,11 @@ planet's screen, the player's ship's dialog open. Hovering a body in the
 view leaves the lists. The key help went to F1
 (the hint "F1: keys" sits above the news). With a ship
 selected the box is its panel (below): both cannot fit the box, so the
-lists come back on deselecting.
+lists come back on deselecting. A Ctrl+click in the ships tab toggles a
+player ship in or out of the group and a Shift+click selects the range
+from the last plain or Ctrl-clicked row (Windows list behaviour); the
+lists stay up while picking so more can be added. A destination then
+orders every selected ship. A plain click is still a single selection.
 
 **Combat replay** (ours, `replay.go`). A day's rounds
 resolve in `bot.DayRun` (rules.md "Combat rounds"); the system screen
@@ -1406,10 +1418,14 @@ and energy gauges at the right on the first two lines, the consumables
 left on the third (`Design.Consumables` on the
 ship's `Aboard`: Colonizers, Invasion Modules and every once special,
 Hyperfuel, the bombs, the lane specials...; each its gizmos tile shrunk
-to a line's height and its count); the fleet cap in the side box. A
-click (either button) opens the ship's system with the ship selected,
-or for a ship in orbit its system then its planet's screen with the
-ship's dialog open. Stacked box 2 is the "Designs" button (once the
+to a line's height and its count); the fleet cap in the side box. Ctrl+click toggles a ship in the group, Shift+click selects the range
+from the last plain or Ctrl-clicked row, a plain click selects one ship,
+and Enter or a double-click opens it (in orbit, its planet's screen with
+the ship's dialog open). N / Navigate… sends every selected ship to one
+system, each pathfinding on its own. Ctrl+1–9 saves the current
+selection (also from the system screen) as a session group, 1–9 recalls
+it, a second press jumps to the first ship; destroyed ships drop out.
+X cancels the group's orders. Stacked box 2 is the "Designs" button (once the
 starmap's; its label yellow hovered): a blank
 design screen building nowhere, where templates are made away from a
 Shipyard. The news in the starmap's news box. The order column says
@@ -1795,10 +1811,12 @@ Ours (the table view was dropped, the tree reads better):
   roots at −120°, 0°, +120° (0° the front); a deeper tech wants the
   circular mean of its prerequisites' angles, then 500 relaxation passes
   push a level's circular neighbours to at least min(2π/n, 50°) apart.
-  Shown: known, studiable and the topic; a locked tech is hidden (as the
-  original at the start shows the three roots alone), so a tech known out
-  of order (a dig, a trade) links only to a prerequisite known or
-  studiable. Lines (light blue, dimmed by depth) and bubbles paint back
+  Every tech is shown (known, studiable, the topic and locked ones),
+  dimmed and labelled when still locked, with its cost and prerequisites
+  in the right box. T toggles a table of the whole tree. Ctrl+click (or
+  Q) queues a tech and its missing prerequisites; when the current topic
+  finishes the next available entry starts. [ and ] reorder the selected
+  queued tech. Lines (light blue, dimmed by depth) and bubbles paint back
   to front, a line at its middle's depth; bubbles scaled
   and dimmed by depth: resring.shp's ring (frame 0 orange-red the topic,
   1 blue, 2 light blue hovered, 3 pink selected; a known tech's frame 2

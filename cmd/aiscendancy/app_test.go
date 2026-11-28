@@ -282,8 +282,12 @@ func TestInitialStackNewGame(t *testing.T) {
 	}
 	a := &app{}
 	a.open(ss)
-	if err := top[*openingScreen](t, a).choose(a, openNew); err != nil || len(a.stack) != 1 {
+	if err := top[*openingScreen](t, a).choose(a, openNew); err != nil || len(a.stack) != 2 {
 		t.Fatalf("New Game: %v, %d screens", err, len(a.stack))
+	}
+	top[*newGameScreen](t, a)
+	if _, ok := a.stack[0].(*openingScreen); !ok {
+		t.Fatalf("title missing under New Game: %T", a.stack[0])
 	}
 	if a.inGame() {
 		t.Fatal("a game on the New Game screen")
@@ -519,15 +523,27 @@ func TestSaveLoad(t *testing.T) {
 func TestQuitPrompt(t *testing.T) {
 	g := game.NewGame(1, []game.Species{game.Snovemdomas}, game.Average)
 	a := testApp(g)
-	a.open([]screen{newStarmapScreen(), newSystemScreen(g.Cluster.Home)})
-	if err := a.back(); err != nil || a.quitting || len(a.stack) != 1 {
-		t.Fatalf("back above the starmap: err %v, quitting %v, stack %d", err, a.quitting, len(a.stack))
-	}
+	// Esc on the starmap or a system opens the quit/menu dialog; No
+	// keeps the game, Yes ends it.
+	a.open([]screen{newStarmapScreen()})
 	if err := a.back(); err != nil || !a.quitting || len(a.stack) != 1 {
-		t.Fatalf("back on the starmap: err %v, quitting %v, stack %d", err, a.quitting, len(a.stack))
+		t.Fatalf("Esc on the starmap: err %v, quitting %v, stack %d", err, a.quitting, len(a.stack))
+	}
+	if _, ok := a.top().(*starmapScreen); !ok {
+		t.Fatalf("Esc on the starmap: top %T, want the map", a.top())
 	}
 	if err := a.answerQuit(false); err != nil || a.quitting {
 		t.Fatalf("no: err %v, quitting %v", err, a.quitting)
+	}
+	a.open([]screen{newSystemScreen(g.Cluster.Home)})
+	if err := a.back(); err != nil || !a.quitting {
+		t.Fatalf("Esc on a system: err %v, quitting %v", err, a.quitting)
+	}
+	if _, ok := a.top().(*systemScreen); !ok {
+		t.Fatalf("Esc on a system: top %T, want the system", a.top())
+	}
+	if err := a.answerQuit(false); err != nil || a.quitting {
+		t.Fatalf("no on system: err %v, quitting %v", err, a.quitting)
 	}
 	a.back()
 	if err := a.answerQuit(true); err != ebiten.Termination || a.quitting {
@@ -536,6 +552,117 @@ func TestQuitPrompt(t *testing.T) {
 	if !quitYes.has(float64(quitYes.X0+1), float64(quitYes.Y0+1)) || quitYes.has(float64(quitNo.X0+1), float64(quitNo.Y0+1)) {
 		t.Error("the buttons overlap or miss their own corner")
 	}
+}
+
+// Main menu on the quit prompt tears the game down (fleets, research
+// queue, groups, last system) and opens New Game when the opening art
+// is not loaded. Unsaved-progress warning and the Main menu button sit
+// in the dialog, above the answers and under the title.
+func TestQuitMainMenu(t *testing.T) {
+	g := game.NewGame(1, []game.Species{game.Snovemdomas}, game.Average)
+	a := testApp(g)
+	a.resQueue = []game.Tech{game.OrbitalStructures}
+	a.fleetGroups[0] = []*game.Starship{{}}
+	a.open([]screen{newSystemScreen(a.e.HomeStar())})
+	if !a.lastSystemSet || a.resQueue == nil || a.fleetGroups[0] == nil {
+		t.Fatal("fixture: game state not set")
+	}
+	if err := a.back(); err != nil || !a.quitting {
+		t.Fatalf("root system Esc: err %v quitting %v", err, a.quitting)
+	}
+	title := float64(quitBox.Y0+dlgTitleY) + 2*bigFace.Size*1.25
+	if quitMenu.X0 < quitBox.X0 || quitMenu.X1 > quitBox.X1 || float64(quitMenu.Y0) < title || quitMenu.Y1 > quitYes.Y0 {
+		t.Fatalf("Main menu %+v: box %+v, title ends %.0f, bar at %d", quitMenu, quitBox, title, quitYes.Y0)
+	}
+	for n, r := range map[string]rect{"save": quitSave, "load": quitLoad, "saveAs": quitSaveAs, "loadAs": quitLoadAs, "shot": quitShot, "settings": quitSet} {
+		if quitMenu.X0 < r.X1 && r.X0 < quitMenu.X1 && quitMenu.Y0 < r.Y1 && r.Y0 < quitMenu.Y1 {
+			t.Fatalf("Main menu %+v overlaps %s %+v", quitMenu, n, r)
+		}
+	}
+	if len(quitPrompt.lines) < 2 || quitPrompt.lines[1] == "" {
+		t.Fatal("quit prompt has no unsaved-progress warning")
+	}
+	a.goMainMenu()
+	if a.inGame() || a.g != nil || a.e != nil || a.quitting {
+		t.Fatalf("after Main menu: inGame %v g %p quitting %v", a.inGame(), a.g, a.quitting)
+	}
+	if a.lastSystemSet || len(a.resQueue) != 0 || a.fleetGroups[0] != nil {
+		t.Fatalf("leftover state: last %v queue %v group0 %v", a.lastSystemSet, a.resQueue, a.fleetGroups[0])
+	}
+	if _, ok := a.top().(*newGameScreen); !ok || len(a.stack) != 1 {
+		t.Fatalf("top %T stack %d, want New Game", a.top(), len(a.stack))
+	}
+	// A New Game begun after Main menu must not inherit the old queue.
+	s := top[*newGameScreen](t, a)
+	s.seed, s.species, s.empires = 1, game.Snovemdomas, 3
+	s.begin(a)
+	if !a.inGame() || len(a.resQueue) != 0 || a.fleetGroups[0] != nil {
+		t.Fatalf("new game inherited queue %v group0 %v", a.resQueue, a.fleetGroups[0])
+	}
+}
+
+// The quit/menu dialog's buttons sit inside the frame, share its
+// centre, and leave a gap above the Yes/No bar, in 4:3 and in 16:9.
+func TestQuitDialogLayout(t *testing.T) {
+	t.Cleanup(resetLayout)
+	check := func(t *testing.T, name string) {
+		t.Helper()
+		cx := (quitBox.X0 + quitBox.X1) / 2
+		if (quitSave.X1+quitLoad.X0)/2 != cx || (quitBox.X0+quitBox.X1)/2 != cx {
+			t.Errorf("%s: box cx %d, buttons mid %d, box %+v", name, cx, (quitSave.X1+quitLoad.X0)/2, quitBox)
+		}
+		if want := (screenW - (quitBox.X1 - quitBox.X0)) / 2; quitBox.X0 != want || quitBox.X1 != want+(quitBox.X1-quitBox.X0) {
+			t.Errorf("%s: box %+v not centred on width %d (want x0 %d)", name, quitBox, screenW, want)
+		}
+		if mid := (quitBox.Y0 + quitBox.Y1) / 2; mid != screenH/2 && mid != (screenH-1)/2 && mid != (screenH+1)/2 {
+			// allow a 1px rounding split
+			if abs(mid-screenH/2) > 1 {
+				t.Errorf("%s: box vertical mid %d, screen %d", name, mid, screenH/2)
+			}
+		}
+		bs := map[string]rect{
+			"save": quitSave, "load": quitLoad, "saveAs": quitSaveAs, "loadAs": quitLoadAs,
+			"shot": quitShot, "settings": quitSet, "menu": quitMenu, "yes": quitYes, "no": quitNo,
+		}
+		title := quitBox.Y0 + dlgTitleY
+		for n, r := range bs {
+			if r.X0 < quitBox.X0 || r.X1 > quitBox.X1 || r.Y0 < title || r.Y1 > quitBox.Y1 {
+				t.Errorf("%s %s %+v outside box %+v (title at %d)", name, n, r, quitBox, title)
+			}
+		}
+		if quitMenu.Y1 > quitYes.Y0-2*discGap {
+			t.Errorf("%s: Main menu %+v too close to Yes/No (bar at %d)", name, quitMenu, quitYes.Y0)
+		}
+		if quitYes.X1 != quitNo.X0 || quitYes.Y0 != quitNo.Y0 || quitYes.Y1 != quitNo.Y1 {
+			t.Errorf("%s: Yes %+v / No %+v not a split bar", name, quitYes, quitNo)
+		}
+		for n, r := range bs {
+			for m, q := range bs {
+				if n >= m || n == "yes" && m == "no" || n == "no" && m == "yes" {
+					continue
+				}
+				if r.X0 < q.X1 && q.X0 < r.X1 && r.Y0 < q.Y1 && q.Y0 < r.Y1 {
+					t.Errorf("%s: %s %+v overlaps %s %+v", name, n, r, m, q)
+				}
+			}
+		}
+	}
+	resetLayout()
+	x43 := quitBox.X0
+	check(t, "4:3")
+	screenW = wideW
+	applyLayout()
+	check(t, "16:9")
+	if quitBox.X0 == x43 {
+		t.Fatalf("16:9 box still at 4:3 x %d", x43)
+	}
+}
+
+func abs(n int) int {
+	if n < 0 {
+		return -n
+	}
+	return n
 }
 
 // A freed worker is news only where nothing is being built: idle or on
@@ -637,7 +764,7 @@ func TestPushCollapsesLoops(t *testing.T) {
 func TestQuitSaveLoad(t *testing.T) {
 	title := float64(quitBox.Y0+dlgTitleY) + bigFace.Size*1.25
 	for _, r := range []rect{quitSave, quitLoad} {
-		if r.X0 < quitBox.X0 || r.X1 > quitBox.X1 || float64(r.Y0) < title || r.Y1 > dlgBar.Y0 ||
+		if r.X0 < quitBox.X0 || r.X1 > quitBox.X1 || float64(r.Y0) < title || r.Y1 > quitYes.Y0 ||
 			float64(r.X1-r.X0) < ui.Width("Quick save (F5)", bigFace)+2*padX {
 			t.Errorf("button %+v: box %+v, title ends %.0f, bar at %d", r, quitBox, title, dlgBar.Y0)
 		}
@@ -680,9 +807,9 @@ func TestQuitSaveLoad(t *testing.T) {
 // the box above the answers; screenshots go to shots/ beside the quick
 // save, writeSnap making the directory and writing a PNG that decodes.
 func TestSnap(t *testing.T) {
-	if quitShot.Y0 < quitSave.Y1 || quitShot.Y1 > dlgBar.Y0 || quitShot.X0 < quitBox.X0 || quitShot.X1 > quitBox.X1 ||
+	if quitShot.Y0 < quitSave.Y1 || quitShot.Y1 > quitYes.Y0 || quitShot.X0 < quitBox.X0 || quitShot.X1 > quitBox.X1 ||
 		float64(quitShot.X1-quitShot.X0) < ui.Width("Screenshot (F12)", bigFace)+2*padX {
-		t.Errorf("button %+v: save %+v, box %+v, bar at %d", quitShot, quitSave, quitBox, dlgBar.Y0)
+		t.Errorf("button %+v: save %+v, box %+v, bar at %d", quitShot, quitSave, quitBox, quitYes.Y0)
 	}
 	dir := t.TempDir()
 	a := &app{savePath: filepath.Join(dir, "quick.json")}

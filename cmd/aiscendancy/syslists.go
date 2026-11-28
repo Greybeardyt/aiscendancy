@@ -17,7 +17,9 @@ import (
 // selected the info box lists the view's planets or ships, one tab at a
 // time, the tabs in the panel's two filter holes. Rows are indices into
 // s.bodies (rebuilt every tick), so a hovered row sets s.hover to that
-// very body and a press on it is a click on it in the view.
+// very body and a press on it is a click on it in the view. A Ctrl or
+// Shift click on a player ship keeps the lists up (groupPick) so more
+// can be added; a destination then moves every selected ship.
 //
 // Sprites at scale 1 (a row would not hold them at x2), shrunk only to
 // fit: a planet up to 71 px (size 5 shrinks), a ship (up to 157x101) into
@@ -51,22 +53,26 @@ func (s *systemScreen) box() boxMode {
 	return boxLists
 }
 
-// listsOn is whether the lists take the mouse: no selection, no move mode.
+// listsOn is whether the lists take the mouse: no planet or foreign
+// panel, no move mode, and either nothing selected or a list group pick
+// (the lists stay up after a Ctrl or Shift click).
 func (s *systemScreen) listsOn() bool {
-	return s.sel == nil && s.psel == nil && s.fsel == nil && !s.move.on
+	return (s.sel == nil || s.groupPick) && s.psel == nil && s.fsel == nil && !s.move.on
 }
 
 // The lists' geometry, native px: rows of listRowH(tab) from listRowsTop
 // to the hint line, x from panelX0 to listX1, the sprite centred in a
 // listIconW(tab) cell, the lines right of it.
 const (
-	listRowsTop = 296  // sysInfo.Y0 + 12
-	listX1      = 1254 // sysInfo.X1 - 12
+	listRowsTop = 296 // sysInfo.Y0 + 12
 	filterMax   = 5
 	listHint    = "F1, ?: keys"
 	shipMarkBnk = "cos_ship"
 	shipMarkFr  = 3 // the bright 5x5 pennant of the green ramp
 )
+
+// listX1 is the lists' right edge (sysInfo.X1 − 12); applyLayout moves it.
+var listX1 = 1254
 
 // rowFlagAt is the top-left of a planet row's owner flag (raceflag.shp at
 // the asset's size) in row rr: the globe cell's corner, where the round
@@ -224,19 +230,28 @@ func (s *systemScreen) listHoverAt(x, y float64) {
 }
 
 // showTab is a press on filter t: its list shown, the selection and the
-// move mode dropped.
+// move mode dropped. A press on the tab already shown while a group
+// pick is up leaves the group (the lists are already there).
 func (s *systemScreen) showTab(t int) {
-	s.listTab, s.sel, s.psel, s.fsel, s.back, s.aim = t, nil, nil, nil, nil, false
+	if s.listTab == t && s.groupPick && s.box() == boxLists {
+		return
+	}
+	s.listTab, s.sel, s.group, s.groupPick, s.psel, s.fsel, s.back, s.aim = t, nil, nil, false, nil, nil, nil, false
 	s.move = moveMode{}
 }
 
 // listClick is a left press on the lists: a row's body clicked in the
-// view, or for a ship in orbit (hidden from the view) its planet's screen.
+// view, or for a ship in orbit (hidden from the view) its planet's
+// screen. A Ctrl or Shift click on a player ship (in orbit included)
+// toggles or takes the range instead of opening the planet.
 func (s *systemScreen) listClick(a *app, x, y float64) {
 	b := s.listAt(x, y)
 	switch {
 	case b == nil:
+	case orbitHidden(b) && b.kind == shipBody && s.selectable(b) && (ctrlDown() || shiftDown()):
+		s.clickList(a, b)
 	case orbitHidden(b):
+		a.uiClick()
 		a.push(s.orbitScreen(b))
 	default:
 		s.clickList(a, b)
@@ -426,6 +441,10 @@ func (s *systemScreen) drawLists(a *app, sc *ebiten.Image) {
 		}
 		if bank, frame, _, _, ok := s.rowProject(b); ok && bank != "" {
 			drawMini(dst, a.spr(bank, frame), projIconRect(rr))
+		}
+		if b.kind == shipBody && s.isSelected(b.ship) {
+			fillRectWith(dst, rr, color.RGBA{255, 220, 0, 48})
+			strokeRect(dst, rr, yellow)
 		}
 		if b == s.hover {
 			strokeRect(dst, rr, hoverColor)

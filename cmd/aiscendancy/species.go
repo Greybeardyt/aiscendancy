@@ -46,10 +46,10 @@ var statsBox = mapStack[2]
 // onSpeciesKey is the S key: the species screen pushed, true (the
 // caller's Update stops).
 func onSpeciesKey(a *app, down bool) bool {
-	if !down || !a.inGame() {
+	if !down || !a.canJumpViews() {
 		return false
 	}
-	a.push(newSpeciesScreen(-1))
+	_ = a.jumpTo(newSpeciesScreen(-1))
 	return true
 }
 

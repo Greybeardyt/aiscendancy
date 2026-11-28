@@ -57,6 +57,9 @@ type View struct {
 	PlanetsIdleFirst     bool
 	PlanetsProjectsFirst bool
 	PlanetsSort          int
+	// ResearchQueue is the player's planned techs (cmd/aiscendancy);
+	// known ones are dropped on load. Omitted from older saves.
+	ResearchQueue []game.Tech `json:",omitempty"`
 }
 
 // LogKeep is how many log entries a game keeps (the window, cmd/mksave):

@@ -86,6 +86,13 @@ const (
 	designsButton  // the fleet screen's stacked box 2
 )
 
+// mapSpeciesLabel stays "Species": the flag row needs that width.
+const mapSpeciesLabel = "Species"
+
+func mapPlanetsLabel(a *app) string  { return "Planets (" + a.keyLabel(bindPlanets) + ")" }
+func mapShipsLabel(a *app) string    { return "Ships (" + a.keyLabel(bindShips) + ")" }
+func mapResearchLabel(a *app) string { return "Research (" + a.keyLabel(bindResearch) + ")" }
+
 // resButton..planetButton are the stacked boxes of the original's five
 // buttons.
 const (
@@ -333,13 +340,16 @@ func (s *starmapScreen) Update(a *app) error {
 			return err
 		}
 	}
-	if inpututil.IsKeyJustPressed(ebiten.KeyL) {
+	if a.bindDown(bindLanes) {
 		s.lanes = !s.lanes
 	}
-	if inpututil.IsKeyJustPressed(ebiten.KeyR) {
+	if a.bindDown(bindResetCam) {
 		s.cam = mapCamera()
 	}
-	if onSpeciesKey(a, inpututil.IsKeyJustPressed(ebiten.KeyS)) {
+	if s.nav == nil && a.bindDown(bindGalaxy) {
+		return a.goLastSystem()
+	}
+	if onSpeciesKey(a, a.bindDown(bindSpecies)) {
 		return nil
 	}
 	focal := s.cam.Focal
@@ -378,14 +388,18 @@ func (s *starmapScreen) press(a *app, b int) {
 	}
 	switch b {
 	case researchButton:
+		a.uiClick()
 		a.push(newResearchScreen())
 	case shipsButton:
+		a.uiClick()
 		a.push(newFleetScreen())
 	case abilityButton:
 		s.useAbility(a)
 	case speciesButton:
+		a.uiClick()
 		a.push(newSpeciesScreen(-1))
 	case planetsButton:
+		a.uiClick()
 		a.push(newPlanetsScreen())
 	}
 }
@@ -399,6 +413,7 @@ func (s *starmapScreen) useAbility(a *app) {
 	if err != nil {
 		a.toastFor(err.Error(), true)
 	} else if len(reps) > 0 {
+		a.uiOK()
 		a.toastFor(reps[0].Event.Text, false)
 	}
 }
@@ -499,6 +514,7 @@ func (s *starmapScreen) click(a *app, x, y float64) error {
 	case s.nav != nil:
 		return s.navClick(a, i)
 	case knows(a.e, i):
+		a.uiClick()
 		a.push(newSystemScreen(i))
 	}
 	return nil
@@ -691,7 +707,7 @@ func (s *starmapScreen) Render(a *app, sc *ebiten.Image) {
 	}
 
 	fillRect(sc, mapTrim)
-	drawSprite(sc, a.spr("1starmap.tmp", 0), 0, 0)
+	drawSplitChrome(sc, a.spr("1starmap.tmp", 0), viewChromeSplit, mapArea.Y0, mapArea.Y1)
 	for _, r := range mapStack {
 		fillRect(sc, r)
 	}
@@ -764,11 +780,11 @@ func (s *starmapScreen) Text(a *app, frame *ebiten.Image) {
 		return textColour
 	}
 	label := func(b int, r rect, str string) { putBox(frame, r, str, bigFace, hot(b)) }
-	label(speciesButton, mapStack[speciesBox], "Species")
+	label(speciesButton, mapStack[speciesBox], mapSpeciesLabel)
 	s.news.text(a, frame)
-	label(planetsButton, mapStack[planetButton], "Planets")
-	label(shipsButton, mapStack[shipButton], "Ships")
-	label(researchButton, mapStack[resButton], "Research")
+	label(planetsButton, mapStack[planetButton], mapPlanetsLabel(a))
+	label(shipsButton, mapStack[shipButton], mapShipsLabel(a))
+	label(researchButton, mapStack[resButton], mapResearchLabel(a))
 	if a.e != nil { // two small lines under each label, left of the picture
 		for _, b := range []struct {
 			box, button int

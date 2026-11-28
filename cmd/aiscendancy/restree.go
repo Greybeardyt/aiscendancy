@@ -32,10 +32,9 @@ import (
 // than g = min(2π/n, resMinGap) apart, half the deficit each.
 //
 // The view turns the cylinder by yaw and looks at height yc: a tech is
-// projected at pos − (0,yc,0). Shown: the known techs, the studiable ones
-// and the topic; a locked tech is hidden (no spoiler). Lines join a shown
-// tech to its shown prerequisites (so a tech known out of order, by a
-// dig or a trade, links only to a prerequisite known or studiable), and
+// projected at pos − (0,yc,0). Every tech is shown: known, studiable,
+// the topic and locked ones (dimmed, labelled, still readable). Lines join
+// a shown tech to its shown prerequisites, and
 // lines and bubbles paint back to front, a line at its middle's depth,
 // each bubble resring.shp's ring (frame 0 orange-red the topic, 2 light blue
 // hovered, 3 pink the selected, frame 2 tinted sea green (resKnownTint)
@@ -198,7 +197,7 @@ func (s *researchScreen) treeProject(t game.Tech) cam.Point {
 
 // treeShown reports t drawn: known, studiable or the topic.
 func treeShown(r *game.Research, t game.Tech) bool {
-	return r.Known[t] || r.CanStudy(t) || r.Topic == t
+	return r != nil && t < game.NumTechs
 }
 
 // bubble is a shown tech projected: its centre, k native px per art
@@ -273,12 +272,13 @@ func (s *researchScreen) clampView() {
 // pan does. The hover is set first.
 func (s *researchScreen) treeInput(a *app, x, y float64, press, release, held bool, wy, turn, along float64) {
 	t, ok := s.hoverAt(a, x, y)
+	onQueue := a != nil && a.queueShown() && queueStrip().has(x, y)
 	switch {
 	case press:
-		s.drag.press(x, y, resArea.has(x, y))
+		s.drag.press(x, y, resArea.has(x, y) && !onQueue)
 	case release:
 		if s.drag.release(x, y) {
-			s.click(a.e, t, ok)
+			s.click(a, t, ok)
 		}
 	case held:
 		dx, dy := s.drag.move(x, y)
@@ -384,6 +384,16 @@ func (s *researchScreen) drawTree(a *app, sc *ebiten.Image) {
 			op.GeoM.Translate(b.p.X, b.p.Y)
 			op.Filter = ebiten.FilterLinear
 			colorm.DrawImage(dst, sp.Image, resKnownM(f), &op)
+			continue
+		}
+		if !r.Known[b.t] && !r.CanStudy(b.t) && r.Topic != b.t && s.hover != b.t && s.sel != b.t {
+			// locked: keep the empty blue ring, but dimmer
+			var op ebiten.DrawImageOptions
+			op.GeoM.Scale(b.k, b.k)
+			op.GeoM.Translate(b.p.X, b.p.Y)
+			op.ColorScale.Scale(f*0.45, f*0.45, f*0.45, 0.7)
+			op.Filter = ebiten.FilterLinear
+			a.spr("resring", ring).Draw(dst, &op)
 			continue
 		}
 		draw(a.spr("resring", ring), b.k)

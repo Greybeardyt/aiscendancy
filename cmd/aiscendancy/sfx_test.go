@@ -7,7 +7,10 @@ import (
 	"github.com/rewk/aiscendancy/game"
 )
 
-func (d *fakeDeck) effect(name string, volume float64) (voice, error) { return d.play(name) }
+func (d *fakeDeck) effect(name string, volume float64) (voice, error) {
+	d.vols = append(d.vols, volume)
+	return d.play(name)
+}
 
 // An effect still playing is not started again, one ended is; volume 0
 // plays none; a failure mutes for good; nil plays nothing.

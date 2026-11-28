@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/hajimehoshi/ebiten/v2"
 
@@ -336,15 +337,15 @@ func TestSlotsScroll(t *testing.T) {
 	}
 }
 
-// The quit prompt's six buttons: in the box, under the title, over the
-// answers, none overlapping; the key help reads the slots screen as a
+// The quit prompt's buttons: in the box, under the two title lines, over
+// the answers, none overlapping; the key help reads the slots screen as a
 // list, its question as a popup.
 func TestQuitSlotsButtons(t *testing.T) {
-	title := float64(quitBox.Y0+dlgTitleY) + bigFace.Size*1.25
-	bs := map[string]rect{"save": quitSave, "load": quitLoad, "saveAs": quitSaveAs, "loadAs": quitLoadAs, "shot": quitShot, "settings": quitSet}
+	title := float64(quitBox.Y0+dlgTitleY) + 2*bigFace.Size*1.25
+	bs := map[string]rect{"save": quitSave, "load": quitLoad, "saveAs": quitSaveAs, "loadAs": quitLoadAs, "shot": quitShot, "settings": quitSet, "menu": quitMenu}
 	for n, r := range bs {
-		if r.X0 < quitBox.X0 || r.X1 > quitBox.X1 || float64(r.Y0) < title || r.Y1 > dlgBar.Y0 {
-			t.Errorf("%s %+v: box %+v, title ends %.0f, bar at %d", n, r, quitBox, title, dlgBar.Y0)
+		if r.X0 < quitBox.X0 || r.X1 > quitBox.X1 || float64(r.Y0) < title || r.Y1 > quitYes.Y0 {
+			t.Errorf("%s %+v: box %+v, title ends %.0f, bar at %d", n, r, quitBox, title, quitYes.Y0)
 		}
 		for m, q := range bs {
 			if n < m && r.X0 < q.X1 && q.X0 < r.X1 && r.Y0 < q.Y1 && q.Y0 < r.Y1 {
@@ -620,5 +621,220 @@ func gzipTo(t *testing.T, path string, b []byte) {
 	}
 	if err := os.WriteFile(path, z.Bytes(), 0o644); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// Delete on the load (and save) screen removes only that file after a
+// confirm, including the quick save. Tests write under TempDir, never
+// the player's real save folder.
+func TestSlotsDelete(t *testing.T) {
+	a := slotsApp(t)
+	if a.savePath == save.DefaultPath() || !strings.HasPrefix(a.savePath, os.TempDir()) {
+		t.Fatalf("savePath %s is not a temp file", a.savePath)
+	}
+	if !a.saveTo(a.savePath) {
+		t.Fatal(a.toast)
+	}
+	slot := save.SlotPath(a.savePath, 1)
+	if !a.saveTo(slot) {
+		t.Fatal(a.toast)
+	}
+	s := openSlotsOn(a, false)
+	if !s.canDelete(s.quick) || s.quick.path != a.savePath {
+		t.Fatalf("quick %+v", s.quick)
+	}
+	var row1 slotRow
+	var r1 int
+	found := false
+	for r := 1; r < slotsRows(); r++ {
+		row, ok := s.row(r)
+		if ok && row.n == 1 && row.path == slot {
+			row1, r1, found = row, r, true
+			break
+		}
+	}
+	if !found {
+		t.Fatalf("slot 1 not listed: %+v", s.slots)
+	}
+	s.hover = r1
+	s.askDelete(row1)
+	if s.confirm == nil || len(s.confirm.lines) < 2 || !strings.Contains(s.confirm.lines[0], "Delete save") ||
+		!strings.Contains(s.confirm.lines[0], "Snovemdomas") || s.confirm.lines[1] != "This can't be undone." {
+		t.Fatalf("confirm %+v", s.confirm)
+	}
+	s.answer(a, false)
+	if _, err := os.Stat(slot); err != nil {
+		t.Fatalf("No deleted the file: %v", err)
+	}
+	if s.confirm != nil || s.deleting {
+		t.Fatalf("confirm left up: %+v deleting %v", s.confirm, s.deleting)
+	}
+
+	s.hover = r1
+	s.selPath = row1.path
+	pressing(t, ebiten.KeyDelete)
+	if err := s.Update(a); err != nil {
+		t.Fatal(err)
+	}
+	if s.confirm == nil || !s.deleting {
+		t.Fatal("Delete key did not ask")
+	}
+	s.answer(a, true)
+	if _, err := os.Stat(slot); !os.IsNotExist(err) {
+		t.Fatalf("Yes left the file: %v", err)
+	}
+	if _, err := os.Stat(a.savePath); err != nil {
+		t.Fatalf("quick save was also deleted: %v", err)
+	}
+	for _, r := range s.slots {
+		if r.n == 1 {
+			t.Fatalf("slot 1 still listed: %+v", r)
+		}
+	}
+
+	s.hover = 0
+	s.askDelete(s.quick)
+	s.answer(a, true)
+	if _, err := os.Stat(a.savePath); !os.IsNotExist(err) {
+		t.Fatalf("quick save left: %v", err)
+	}
+	if s.quick.exists {
+		t.Fatal("quick still exists after refresh")
+	}
+	if s.canDelete(s.quick) {
+		t.Fatal("empty quick is deletable")
+	}
+
+	sv := openSlotsOn(a, true)
+	var fresh slotRow
+	for r := 0; r < slotsRows(); r++ {
+		row, ok := sv.row(r)
+		if ok && row.fresh {
+			fresh = row
+			break
+		}
+	}
+	if !fresh.fresh || sv.canDelete(fresh) {
+		t.Fatalf("New save deletable: %+v", fresh)
+	}
+
+	play, del := slotsPlayBtn(), slotsDeleteBtn()
+	if del.X0 < svTitle.X0 || del.X1 > svTitle.X1 || del.Y0 < svTitle.Y0 || del.Y1 > svTitle.Y1 {
+		t.Errorf("Delete %+v outside title %+v", del, svTitle)
+	}
+	if play.X0 < svTitle.X0 || play.X1 > del.X0 || play.Y0 < svTitle.Y0 || play.Y1 > svTitle.Y1 {
+		t.Errorf("Load %+v outside title or over Delete (del %+v title %+v)", play, del, svTitle)
+	}
+	if ui.Width("Load Game", bigFace) > float64(play.X0-svTitle.X0-padX) {
+		t.Errorf("title does not fit left of Load: button %+v title %+v", play, svTitle)
+	}
+}
+
+// A single click selects a loadable save and does not load it; the
+// preview stays on that row when the pointer moves away. Load / Enter /
+// a double-click then start it. Delete acts on the selection, not the
+// hovered row.
+func TestSlotsSelectThenLoad(t *testing.T) {
+	a := slotsApp(t)
+	_, g2 := slotsFiles(t, a)
+	old := a.g
+	s := openSlotsOn(a, false)
+	s.selectAt(2)
+	if a.g != old || a.top() != screen(s) {
+		t.Fatal("selecting loaded the save")
+	}
+	row, r, ok := s.selected()
+	if !ok || r != 2 || row.path != save.SlotPath(a.savePath, 2) {
+		t.Fatalf("selected %+v row %d", row, r)
+	}
+	s.hover = 1
+	shown, p, ok := s.shown()
+	if !ok || shown.path != row.path || p == nil {
+		t.Fatalf("preview followed hover: %+v preview %v", shown, p != nil)
+	}
+	s.hoverAt(float64(mapArea.X1+10), float64(svY0(2)+10))
+	if s.hover != -1 {
+		t.Errorf("hover %d outside the list", s.hover)
+	}
+	shown, _, ok = s.shown()
+	if !ok || shown.path != row.path {
+		t.Fatalf("preview lost after pointer left: %+v", shown)
+	}
+
+	s.activate(a)
+	if a.g == old || a.g.Seed != g2.Seed || a.e.Day != g2.Day {
+		t.Fatalf("Load did not start slot 2: seed %d day %d", a.g.Seed, a.e.Day)
+	}
+	if len(a.stack) != 1 {
+		t.Errorf("stack after Load: %d, top %T", len(a.stack), a.top())
+	}
+
+	a = slotsApp(t)
+	_, g2 = slotsFiles(t, a)
+	s = openSlotsOn(a, false)
+	s.selectAt(2)
+	pressing(t, ebiten.KeyEnter)
+	if err := s.Update(a); err != nil {
+		t.Fatal(err)
+	}
+	if a.g.Seed != g2.Seed {
+		t.Fatalf("Enter did not load: seed %d want %d", a.g.Seed, g2.Seed)
+	}
+
+	a = slotsApp(t)
+	_, g2 = slotsFiles(t, a)
+	s = openSlotsOn(a, false)
+	s.handleRowClick(a, 2)
+	if a.g.Seed == g2.Seed && a.top() != screen(s) {
+		t.Fatal("first click loaded")
+	}
+	s.clickAt = s.clickAt.Add(-time.Second) // too slow: another select
+	s.handleRowClick(a, 2)
+	if a.top() != screen(s) {
+		t.Fatal("slow second click loaded")
+	}
+	s.handleRowClick(a, 2) // double
+	if a.g.Seed != g2.Seed {
+		t.Fatalf("double-click did not load: seed %d", a.g.Seed)
+	}
+
+	a = slotsApp(t)
+	slotsFiles(t, a)
+	if !a.saveTo(a.savePath) {
+		t.Fatal(a.toast)
+	}
+	s = openSlotsOn(a, false)
+	s.selectAt(0)        // quick
+	s.hover = 1          // pointer on slot 1
+	s.askDelete(s.quick) // would be wrong if we used hover; we use selected in Update
+	// Delete key uses selected
+	s.confirm, s.deleting = nil, false
+	pressing(t, ebiten.KeyDelete)
+	if err := s.Update(a); err != nil {
+		t.Fatal(err)
+	}
+	if s.confirm == nil || s.target.path != a.savePath {
+		t.Fatalf("Delete key used hover: target %+v confirm %v", s.target, s.confirm != nil)
+	}
+	s.answer(a, false)
+
+	// Save: first click on an occupied slot only selects; Save asks to overwrite.
+	a = slotsApp(t)
+	slotsFiles(t, a)
+	s = openSlotsOn(a, true)
+	s.handleRowClick(a, 1)
+	if s.confirm != nil {
+		t.Fatal("first click on an occupied slot asked to overwrite")
+	}
+	s.activate(a)
+	if s.confirm == nil {
+		t.Fatal("Save did not ask to overwrite")
+	}
+	s.answer(a, false)
+	s.clickAt = time.Time{}
+	s.handleRowClick(a, 1)
+	s.handleRowClick(a, 1)
+	if s.confirm == nil {
+		t.Fatal("double-click did not ask to overwrite")
 	}
 }

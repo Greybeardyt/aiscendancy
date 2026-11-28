@@ -49,9 +49,26 @@ func TestOpening(t *testing.T) {
 		t.Fatalf("Esc on the slots: %v, quitting %v", err, a.quitting)
 	}
 	top[*openingScreen](t, a)
+	if err := a.back(); err != nil || a.quitting || len(a.stack) != 1 {
+		t.Fatalf("Esc on the title: %v, quitting %v, %d screens", err, a.quitting, len(a.stack))
+	}
+	top[*openingScreen](t, a)
+	pressing(t, ebiten.KeyN)
+	if err := s.Update(a); err != nil {
+		t.Fatal(err)
+	}
+	top[*newGameScreen](t, a)
+	if err := a.back(); err != nil || a.quitting {
+		t.Fatalf("Esc on New Game: %v, quitting %v", err, a.quitting)
+	}
+	top[*openingScreen](t, a)
 	pressing(t, ebiten.KeyX)
 	if err := s.Update(a); !errors.Is(err, ebiten.Termination) {
 		t.Fatalf("X: %v", err)
+	}
+	w := openWords[openExit]
+	if w.text != "Exit to Desktop" || w.key != 1 || w.text[w.key] != 'x' {
+		t.Fatalf("exit label %+v, want Exit to Desktop with x highlighted", w)
 	}
 }
 

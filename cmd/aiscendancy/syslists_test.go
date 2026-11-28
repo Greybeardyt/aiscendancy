@@ -179,7 +179,7 @@ func TestListClicks(t *testing.T) {
 	if v.psel != v.sys.Planets[2] || v.box() != boxPlanet || v.listsOn() || len(a.stack) != 1 {
 		t.Fatalf("planet row press: psel %v, box %d, %d screens", v.psel, v.box(), len(a.stack))
 	}
-	if err := v.planetClick(a, planetPicCX, planetPicCY); err != nil {
+	if err := v.planetClick(a, float64(planetPicCX), float64(planetPicCY)); err != nil {
 		t.Fatal(err)
 	}
 	if ps := top[*planetScreen](t, a); ps.star != home || ps.idx != 2 {

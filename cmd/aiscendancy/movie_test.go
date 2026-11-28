@@ -1,6 +1,7 @@
 package main
 
 import (
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -39,6 +40,9 @@ func TestMovieScript(t *testing.T) {
 	}
 	if want := []movieCue{{20, 6}, {988, 7}}; !slices.Equal(ms.tunes, want) {
 		t.Errorf("tunes %v, want %v", ms.tunes, want)
+	}
+	if want := []movieCue{{966, 100}, {971, 80}, {976, 60}, {981, 30}, {988, 127}}; !slices.Equal(ms.fades, want) {
+		t.Errorf("fades %v, want %v", ms.fades, want)
 	}
 	lib, err := sound.OpenLibrary(g)
 	if err != nil {
@@ -120,5 +124,89 @@ func TestMovieKeys(t *testing.T) {
 	}
 	if !movieLeaves([]ebiten.Key{ebiten.KeyF12, ebiten.KeyA}) || movieLeaves(nil) {
 		t.Error("A kept it, or no key ended it")
+	}
+}
+
+// FADEMUSIC cues fade intro00 down, then reset to full at intro01.
+func TestParseMovieFades(t *testing.T) {
+	in := "" +
+		"FADEMUSIC     11\nCHANNEL       0\nVOLUME        100\nFRAMENUMBER   966\n\n" +
+		"FADEMUSIC     11\nCHANNEL       0\nVOLUME        80\nFRAMENUMBER   971\n\n" +
+		"FADEMUSIC     11\nCHANNEL       0\nVOLUME        60\nFRAMENUMBER   976\n\n" +
+		"FADEMUSIC     11\nCHANNEL       0\nVOLUME        30\nFRAMENUMBER   981\n\n" +
+		"FADEMUSIC     11\nCHANNEL       0\nVOLUME        127\nFRAMENUMBER   988\n\n" +
+		"TUNEID        7\nFRAMENUMBER   988\n"
+	ms, err := parseMovieScript(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []movieCue{{966, 100}, {971, 80}, {976, 60}, {981, 30}, {988, 127}}
+	if !slices.Equal(ms.fades, want) {
+		t.Errorf("fades %v, want %v", ms.fades, want)
+	}
+	if got := []movieCue{{988, 7}}; !slices.Equal(ms.tunes, got) {
+		t.Errorf("tunes %v, want %v", ms.tunes, got)
+	}
+	for n, g := range map[int]float64{1: 1, 965: 1, 966: 1, 971: 0.8, 976: 0.6, 981: 0.3, 988: 1, 1143: 1} {
+		if got := ms.fadeAt(n); mathAbs(got-g) > 0.001 {
+			t.Errorf("frame %d: fade %v, want %v", n, got, g)
+		}
+	}
+	// Midway 966→971 is halfway from 1 to 0.8; 981→988 falls toward 0.
+	if got := ms.fadeAt(968); mathAbs(got-0.92) > 0.02 {
+		t.Errorf("frame 968: fade %v, want ~0.92", got)
+	}
+	if got := ms.fadeAt(987); got > 0.1 {
+		t.Errorf("frame 987: fade %v, want near 0 before the cut", got)
+	}
+}
+
+func mathAbs(v float64) float64 {
+	if v < 0 {
+		return -v
+	}
+	return v
+}
+
+// The introduction plays at the fixed default mix, ignoring the user's
+// music and voice sliders, and plays its tunes even when the jukebox is
+// off. leave must not rewrite those settings.
+func TestIntroMixIgnoresSettings(t *testing.T) {
+	d := &fakeDeck{}
+	a := &app{
+		set:   settings{music: false, volume: 0.1, voice: 0.2, sfx: 0.3, introVO: true},
+		music: &jukebox{dev: d, on: false},
+	}
+	was := a.set
+	a.open([]screen{newOpeningScreen()})
+	v, err := a.music.playNamed("intro00", introMusicVol)
+	if err != nil || v == nil || d.last().name != "intro00" {
+		t.Fatalf("playNamed while off: %v voice %v started %v", err, v, d.names())
+	}
+	fv := d.last()
+	s := &movieScreen{
+		vo:  &fakeVoice{playing: true, vol: 0.2},
+		mus: fv, duck: &duckEnv{dt: 1, gain: []float64{math.Pow(10, -introVODuckDB/20)}},
+		started: true, clock: 1,
+		script: movieScript{fades: []movieCue{{966, 100}, {988, 127}}},
+	}
+	a.push(s)
+	s.applyMusicMix(a)
+	wantDuck := introMusicVol * math.Pow(10, -introVODuckDB/20)
+	if vo, ok := s.vo.(*fakeVoice); !ok || math.Abs(vo.vol-introVoiceVol) > 1e-9 {
+		t.Errorf("voice vol %v, want %v", vo.vol, introVoiceVol)
+	}
+	if math.Abs(fv.vol-wantDuck) > 1e-9 {
+		t.Errorf("music vol %v, want ducked %v (user volume %v)", fv.vol, wantDuck, a.set.volume)
+	}
+	s.leave(a)
+	if a.set != was {
+		t.Errorf("leave mutated settings: %+v", a.set)
+	}
+	if a.music.on {
+		t.Error("leave turned the jukebox on")
+	}
+	if a.music.held {
+		t.Error("leave left the jukebox held")
 	}
 }

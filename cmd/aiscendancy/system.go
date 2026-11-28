@@ -150,17 +150,54 @@ func (b body) sprite() (string, int) {
 	return "suns", int(b.star)
 }
 
-// radius is the body's size in world units (the grid disc's radius is 1).
+// View-only scales for the system display. game.PlanetRadius stays the
+// sim's body size (spreadOrbits, clearance); stars were a flat 0.10, the
+// same as a size-5 planet, so they often looked smaller than the worlds
+// around them. Planet types and sizes keep their relative steps; star
+// types keep theirs through suns.shp. The unit disc already fills the
+// 4:3 frame (lanes at radius 1.15), so spreading world positions would
+// clip unless the camera zoomed out and cancelled the spread: shrinking
+// the planets is what opens the space.
+const (
+	planetViewScale = 0.25
+	starViewScale   = 1.25
+	starViewRadius  = 0.10 * starViewScale
+	laneViewRadius  = 0.035     // half the old 0.07: a bit larger than a size-5 planet
+	shipViewRadius  = 0.025     // half the old 0.05: same as a size-5 planet
+	minBodyHitPx    = 10 * zoom // 10 native px, so tiny worlds stay clickable
+	minBodyRingPx   = 8 * zoom  // highlight / selection floor
+)
+
+// radius is the body's drawn size in world units (the grid disc's radius is 1).
 func (b body) radius() float64 {
 	switch b.kind {
 	case planetBody:
-		return game.PlanetRadius(b.planet.Size)
+		return game.PlanetRadius(b.planet.Size) * planetViewScale
 	case laneBody:
-		return 0.07
+		return laneViewRadius
 	case shipBody:
-		return 0.05
+		return shipViewRadius
 	}
-	return 0.10
+	return starViewRadius
+}
+
+// bodyHitPx is the pick radius in screen pixels: the drawn disc, or a
+// floor so a size-1 planet (very small after planetViewScale) is still
+// easy to click.
+func bodyHitPx(r float64) float64 {
+	if r < minBodyHitPx {
+		return minBodyHitPx
+	}
+	return r
+}
+
+// bodyRingPx is the highlight / guard / selection radius in screen
+// pixels: tight on the sprite, but never smaller than minBodyRingPx.
+func bodyRingPx(r float64) float64 {
+	if r < minBodyRingPx {
+		return minBodyRingPx
+	}
+	return r
 }
 
 // placed is a body projected for this frame.
@@ -271,7 +308,7 @@ func orbitHidden(b *body) bool { return b.kind == shipBody && b.orbiting }
 func pickBody(ps []placed, x, y float64) *body {
 	var found *body
 	for _, p := range ps {
-		if math.Hypot(x-p.pt.X, y-p.pt.Y) <= p.r {
+		if math.Hypot(x-p.pt.X, y-p.pt.Y) <= bodyHitPx(p.r) {
 			found = p.body
 		}
 	}
@@ -352,6 +389,13 @@ type systemScreen struct {
 	listTab   int
 	listOff   [2]int
 	news      newsView // in newsBox, over the info box's foot, with nothing selected (newsOn)
+	// group is the other selected player ships besides sel (empty for
+	// one ship or none). groupPick is set by a Ctrl or Shift click in
+	// the ships list: the lists stay up so more can be added. groupAt
+	// is the range anchor, the last plain or Ctrl-clicked ship.
+	group     []*game.Starship
+	groupPick bool
+	groupAt   *game.Starship
 }
 
 // anim is the ship hop being drawn (ship nil: none): the model already
@@ -407,6 +451,9 @@ func newSystemScreenAt(star int, sel *game.Starship) *systemScreen {
 func (s *systemScreen) Enter(a *app) {
 	s.sys, s.g, s.e, s.player = a.cl.Stars[s.star].System, a.g, a.e, a.player
 	s.gunTicks, s.sndTicks = a.gunTicks, a.sndTicks
+	if a != nil {
+		a.lastSystem, a.lastSystemSet = s.star, true
+	}
 	s.rebuild()
 }
 
@@ -431,14 +478,9 @@ func (s *systemScreen) rebuild() {
 	}
 	s.checkForeign()
 	// A replay's cast omits lane ships: a selected one stays while the
-	// model holds it here.
-	kept := s.replay != nil && s.sel != nil && s.sel.Star == s.star && s.g.OwnerOf(s.sel) != nil
-	inOrbit := s.sel != nil && s.sel != s.anim.ship && s.sel.Lane < 0 && s.sel.Orbit >= 0 // the planet screen's
-	inLane := s.sel != nil && s.sel.Lane >= 0                                             // the day's close took it: no interaction in a lane
-	if s.sel != nil && (inOrbit || inLane || !kept && !slices.ContainsFunc(s.bodies, func(b body) bool { return b.ship == s.sel })) {
-		s.sel = nil // it left the system
-		s.move = moveMode{}
-	}
+	// model holds it here. pruneGroup drops the rest that have left
+	// (lane, orbit unless mid-pick, or gone from the bodies).
+	s.pruneGroup()
 	s.clampLists()
 }
 
@@ -494,7 +536,7 @@ func (s *systemScreen) dropForeign() {
 // selectable reports b is the player's ship out of the lanes: a lane
 // ship is drawn only while its hop's anim runs.
 func (s *systemScreen) selectable(b *body) bool {
-	return b.owner == s.player && b.ship.Lane < 0
+	return b != nil && b.kind == shipBody && b.ship != nil && b.owner == s.player && b.ship.Lane < 0
 }
 
 // animPos is where the animated ship is drawn this tick.
@@ -651,6 +693,7 @@ func (s *systemScreen) press(a *app, b int) {
 	case endTurnButton:
 		switch {
 		case s.skipReplay(a):
+			a.uiClick()
 		case s.inCombat(a):
 			a.stepRound(s)
 		case !s.handHops() && s.roundsDone(a):
@@ -667,6 +710,7 @@ func (s *systemScreen) press(a *app, b int) {
 	case autoButton:
 		s.handMove(a, s.startAuto)
 	case planetsFilter, shipsFilter:
+		a.uiClick()
 		s.showTab(b - planetsFilter)
 	}
 }
@@ -707,25 +751,25 @@ func (s *systemScreen) Update(a *app) error {
 	case !on: // no special aimed: none is left over for a later aim
 		s.aimSpecial = -1
 	}
-	if keyJustPressed(ebiten.KeyX) {
+	if a.bindDown(bindCancelOrder) {
 		s.fail(s.order(a.e, game.Order{}))
 	}
-	if keyJustPressed(ebiten.KeyN) && s.panelOn() {
+	if a.bindDown(bindNavigate) && s.sel != nil {
 		s.fail(s.navigate(a))
 		if a.top() != s {
 			return nil
 		}
 	}
-	if keyJustPressed(ebiten.KeyG) {
+	if a.bindDown(bindGrid) {
 		s.grid = !s.grid
 	}
-	if keyJustPressed(ebiten.KeyE) {
+	if a.bindDown(bindElevation) {
 		s.elev = !s.elev
 	}
-	if keyJustPressed(ebiten.KeyR) {
+	if a.bindDown(bindResetCam) {
 		s.cam = sysCamera()
 	}
-	if onSpeciesKey(a, keyJustPressed(ebiten.KeyS)) {
+	if onSpeciesKey(a, a.bindDown(bindSpecies)) {
 		return nil
 	}
 	focal := s.cam.Focal
@@ -759,16 +803,16 @@ func (s *systemScreen) Update(a *app) error {
 	case s.fsel != nil:
 		s.tile = tileAt(s.foreignTiles(), x, y)
 	}
-	if keyJustPressed(ebiten.KeyF) {
+	if a.bindDown(bindFire) {
 		s.fail(s.fire(a))
 	}
-	if keyJustPressed(ebiten.KeyD) {
+	if a.bindDown(bindShields) {
 		s.fail(s.toggleShields())
 	}
-	if keyJustPressed(ebiten.KeyM) {
-		s.handMove(a, s.repeat)
+	if a.bindDown(bindGalaxy) {
+		return a.goGalaxy()
 	}
-	if keyJustPressed(ebiten.KeyA) {
+	if a.bindDown(bindAuto) {
 		s.handMove(a, s.startAuto)
 	}
 	if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonRight) {
@@ -1160,7 +1204,7 @@ func (s *systemScreen) rightClick() {
 	case s.fsel != nil:
 		s.dropForeign()
 	case s.sel != nil:
-		s.sel = nil
+		s.dropSelection()
 	default:
 		s.psel = nil
 	}
@@ -1241,6 +1285,9 @@ func (s *systemScreen) moveTarget() *body {
 // copy of the ship ordered there, or Check's refusal.
 func (s *systemScreen) targetText(e *game.Empire, b *body) string {
 	t := targetLabel(e, b)
+	if n := len(s.selectedShips()); n > 1 {
+		t = fmt.Sprintf("%d ships: ", n) + t
+	}
 	if err := s.sel.Check(e.Cluster, targetOrder(b)); err != nil {
 		return t + ", refused: " + err.Error()
 	}
@@ -1279,7 +1326,7 @@ func (s *systemScreen) cancel() bool {
 		return true
 	}
 	if !on && (s.psel != nil || s.sel != nil) {
-		s.psel, s.sel, on = nil, nil, true
+		s.psel, s.sel, s.group, s.groupPick, on = nil, nil, nil, false, true
 	}
 	return on
 }
@@ -1365,28 +1412,50 @@ func (s *systemScreen) msgColour() color.RGBA {
 	return errColour
 }
 
-// order gives the selected ship o: accepted, it ends Auto and hops once
-// where handHops, a destination then dropping the ship (in combat it
-// stays selected for the rounds); the cancel (X, Stop) disarms its
-// shots too.
+// order gives every selected ship o: accepted, it ends Auto and hops
+// once where handHops (a group hops one after another, as hopAll). A
+// destination then drops the selection (in combat they stay selected
+// for the rounds); the cancel (X, Stop) disarms their shots too. Ships
+// that refuse are skipped; if any accepted, the refusal is still
+// returned so the info box can show it.
 func (s *systemScreen) order(e *game.Empire, o game.Order) error {
-	if s.sel == nil {
+	ships := s.selectedShips()
+	if len(ships) == 0 {
 		return nil
 	}
-	if err := e.Order(s.sel, o); err != nil {
-		return err
-	}
 	s.auto, s.pending = false, nil
-	if o.Kind == game.NoOrder {
-		e.Disarm(s.sel)
+	var ok []*game.Starship
+	var firstErr error
+	for _, sh := range ships {
+		if err := e.Order(sh, o); err != nil {
+			if firstErr == nil {
+				firstErr = err
+			}
+			continue
+		}
+		if o.Kind == game.NoOrder {
+			e.Disarm(sh)
+		}
+		ok = append(ok, sh)
+	}
+	if len(ok) == 0 {
+		return firstErr
 	}
 	if s.handHops() {
-		s.hop(e, s.sel)
 		if o.Kind != game.NoOrder {
-			s.sel, s.last = nil, s.sel
+			s.last = ok[len(ok)-1]
+			if len(ok) == 1 {
+				s.hop(e, ok[0])
+			} else {
+				s.pending = append(s.pending[:0], ok...)
+				s.hopPending(e)
+			}
+			s.dropSelection()
+		} else if len(ok) == 1 {
+			s.hop(e, ok[0])
 		}
 	}
-	return nil
+	return firstErr
 }
 
 // handHops reports the screen hopping ships by hand (order, Repeat Move,
@@ -1445,8 +1514,18 @@ func (s *systemScreen) clickBody(a *app, b *body) {
 	s.pushed(a, push, err)
 }
 
-// clickList is a click on a list row's body: actList.
+// clickList is a click on a list row's body: Ctrl/Shift on a player
+// ship toggles or takes the range (listSelect); else actList, which
+// never orders.
 func (s *systemScreen) clickList(a *app, b *body) {
+	if b != nil && s.selectable(b) && (ctrlDown() || shiftDown()) {
+		s.listSelect(a, b)
+		return
+	}
+	if b != nil && s.selectable(b) {
+		s.groupAt = b.ship
+	}
+	s.clearGroup()
 	push, err := s.actList(a.e, b)
 	s.pushed(a, push, err)
 }
@@ -1482,6 +1561,7 @@ func (s *systemScreen) actList(e *game.Empire, b *body) (push screen, err error)
 		switch {
 		case s.selectable(b):
 			s.sel, s.psel, s.fsel, s.back, s.move, s.placing = b.ship, nil, nil, nil, moveMode{}, true
+			s.group, s.groupPick, s.groupAt = nil, false, b.ship
 		case s.inspectable(b):
 			s.inspect(b)
 		}
@@ -1549,12 +1629,12 @@ func (s *systemScreen) Render(a *app, sc *ebiten.Image) {
 		op.Filter = ebiten.FilterLinear
 		op.ColorScale.Scale(float32(f), float32(f), float32(f), 1)
 		sp.Draw(sc, &op)
-		ring := float32(p.r + 3*zoom)
+		ring := float32(bodyRingPx(p.r) + 3*zoom)
 		if c, ok := s.ringOf(p.body); ok {
 			vector.StrokeCircle(sc, float32(p.pt.X), float32(p.pt.Y), ring, zoom, c, true)
 			ring += 3 * zoom
 		}
-		if p.kind == shipBody && p.ship == s.sel {
+		if p.kind == shipBody && s.isSelected(p.ship) {
 			vector.StrokeCircle(sc, float32(p.pt.X), float32(p.pt.Y), ring, zoom, yellow, true)
 			ring += 3 * zoom
 		}
@@ -1606,7 +1686,7 @@ func (s *systemScreen) Render(a *app, sc *ebiten.Image) {
 	}
 
 	fillRect(sc, sysTrim)
-	drawSprite(sc, a.spr("16battle.tmp", 0), 0, 0)
+	drawSplitChrome(sc, a.spr("16battle.tmp", 0), viewChromeSplit, sysArea.Y0, sysArea.Y1)
 	drawSysPanel(a, sc, s.btn)
 	s.drawStrip(a, sc)
 	s.drawFilters(a, sc)
@@ -1767,6 +1847,10 @@ func (s *systemScreen) Text(a *app, frame *ebiten.Image) {
 	}
 	if s.sel == nil && !s.move.on {
 		hintText(frame, listHint)
+	} else if s.box() == boxLists {
+		if n := len(s.selectedShips()); n > 0 {
+			hintText(frame, fmt.Sprintf("%d selected: click a destination", n))
+		}
 	}
 	if s.box() == boxLists {
 		s.listsText(a.e, frame)
@@ -2102,8 +2186,10 @@ func wrap(s string, n int) string {
 // and the state at its bottom-left. The foot holds the hovered tile's
 // text or the fire prompt. Empty bands are skipped, tiles past
 // panelBottom dropped from the end, their count after the last label.
+// panelX0 is the ship panel's left edge (sysInfo.X0 + 12); applyLayout moves it.
+var panelX0 = 960
+
 const (
-	panelX0       = 960 // sysInfo.X0 + 12
 	panelBandsTop = 428 // sysInfo.Y0 + 12, a bigFace line (20), five smallFace lines (16 each): panelText's design, two bars, where, order; the buttons' row (stopRowH)
 	panelLabelH   = 18
 	panelCols     = 4
@@ -2221,7 +2307,7 @@ func tileAt(ts []panelTile, x, y float64) int {
 }
 
 // panelOn is whether the info box shows the selected ship's panel.
-func (s *systemScreen) panelOn() bool { return s.sel != nil && !s.move.on }
+func (s *systemScreen) panelOn() bool { return s.sel != nil && !s.move.on && !s.groupPick }
 
 // panelClick is a left press in the info box with the panel on: Stop
 // (as X), Navigate… (as N), a tile's useTile; elsewhere the fire mode

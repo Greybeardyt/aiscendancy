@@ -141,7 +141,7 @@ func (s *logScreen) Update(a *app) error {
 	}
 	s.off = keyScroll(s.off, logRows())
 	s.scroll(a, 0) // the log may have been capped since
-	if onSpeciesKey(a, inpututil.IsKeyJustPressed(ebiten.KeyS)) {
+	if onSpeciesKey(a, a.bindDown(bindSpecies)) {
 		return nil
 	}
 	x, y := a.mouse()
@@ -197,7 +197,7 @@ func (s *logScreen) Text(a *app, frame *ebiten.Image) {
 	if b := s.below(a); b != nil {
 		b.Text(a, frame)
 	}
-	vector.FillRect(frame, 0, 0, screenW, screenH, color.RGBA{0, 0, 0, 150}, false)
+	vector.FillRect(frame, 0, 0, float32(screenW), float32(screenH), color.RGBA{0, 0, 0, 150}, false)
 	box := logBox()
 	fillRectWith(frame, box, dlgFill)
 	strokeRect(frame, box, btnLight)

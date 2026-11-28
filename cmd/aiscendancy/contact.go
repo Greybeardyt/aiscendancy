@@ -141,6 +141,7 @@ func (a *app) contactTalk() {
 	if len(a.contacts) == 0 {
 		return
 	}
+	a.uiClick()
 	j := a.contacts[0].J
 	a.contacts = a.contacts[1:]
 	if s, ok := a.top().(*negotiateScreen); ok && s.j == j {
@@ -157,6 +158,7 @@ func (a *app) contactPress(key, click bool, x, y float64) {
 	}
 	l := noteLayout(a, a.contacts[0])
 	if key || click && (l.ok.has(x, y) || !l.box.has(x, y)) {
+		a.uiOK()
 		a.contacts = a.contacts[1:]
 	}
 }
