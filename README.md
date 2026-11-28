@@ -1,19 +1,102 @@
 # AIscendancy
 
-Claude-assisted remake of Ascendancy (1995) in Go + Ebiten. No decompiled
-code; needs the original game's files.
+This is **greybord**'s public fork of [rewk/aiscendancy](https://github.com/rewk/aiscendancy), Mathieu Cuny's Claude-assisted remake of *Ascendancy* (1995) in Go and Ebiten. The remake itself is his work, released under the MIT licence. The changes in this repository are additions and interface work on top of that project, based on commit `cd6ae834`. Please give credit to the original author and the upstream repository.
 
-*Ascendancy* (The Logic Factory, 1995) is a space 4X for DOS. This remake
-uses [Ebiten](https://ebitengine.org/). It is inspired by the original
-rather than identical to it. The game's rules are reimplemented from its own
-data tables. The interface is redone at 1280x960 to show in one place what
-the original spreads over several screens: sortable lists, build queues, a
-log, a research tree. Some additions are not in the original: multi-hop
-routes for ships and population transport by ship.
+*Ascendancy* (The Logic Factory, 1995) is a space 4X for DOS. The remake is inspired by the original rather than identical to it. The game's rules are reimplemented from its own data tables. The interface is redone to show in one place what the original spreads over several screens: sortable lists, build queues, a log, a research tree. Some additions are not in the original: multi-hop routes for ships and population transport by ship.
 
-**You need a copy of the original game.** This repository holds no file of
-the game. The program reads the art, the texts and the music straight from
-the original's archives, `ascend00.cob`, `ascend01.cob` and `ascend02.cob`.
+**You need your own copy of the original game.** This repository does not include Ascendancy's data, art, music, intro video, or any voice-over audio. The program reads the art, the texts and the music from the original archives, `ascend00.cob`, `ascend01.cob` and `ascend02.cob`. You can point it at an installed copy, or use the Windows installer in this fork, which can also take those files from a CD or a disc image.
+
+## What's new in this version
+
+Here is what you get when you install this fork, on top of the upstream remake.
+
+### Menus, Esc, and leaving a game
+
+The title screen now has **Load Saved Game**, **Settings**, and **Exit to Desktop**, as well as New Game and Resume Last Game. You can change sound, video and keys before you start playing, and leave the program cleanly from the menu.
+
+During a game, **Esc** on the galaxy map or a system view opens a proper menu instead of only asking whether to quit. From that dialog you can:
+
+- quick-save (F5) and quick-load (F9)
+- open the full Save or Load screen
+- take a screenshot (F12)
+- open Settings (F2)
+- return to the **Main menu** (the current game is closed)
+- or quit the program
+
+If you are about to leave unsaved progress, the dialog tells you so. **Yes** and **No** still confirm or cancel. Esc on other screens still goes back, and on the title screen it does nothing, so you don't close the game by accident. Defeat and victory screens can also send you to a new game or out to the desktop.
+
+### Load and save
+
+The load and save screen now works like a normal list. Click a slot to **select** it and see its preview, then press **Load** or **Save**. A double-click still opens or writes that slot straight away.
+
+You can **delete** a save from this screen: select it and press Delete (or the Del key). A confirmation asks first, and it cannot be undone. Empty "New save" rows are left alone. Broken or leftover files can be removed the same way.
+
+### New game
+
+There is a **Random** row under the 21 species. Choose it and the game rolls your race when you begin, from the same seed as the rest of the setup, so a given seed is repeatable. While Random is selected, the right-hand panel hides the species name, ability and home world, so the surprise stays intact.
+
+Each species also shows a short **Focus** line: the playstyle its special ability leans toward, without repeating the ability text.
+
+### System view
+
+Planets in the system view are drawn smaller, and stars a little larger, so the star no longer looks tiny next to its worlds and there is more space between bodies. Relative sizes between planet types, and between star types, are kept. Very small worlds stay easy to click.
+
+### Introduction voice-over
+
+The introduction can play an optional voice-over if you place a file at `voiceover/intro_vo.ogg` next to the program. The file is **not** included in this repository or in the remake binary. If it is missing, the intro plays as usual, with no error message.
+
+When the file is present and the setting is on, it starts with the first frame of the movie. The intro uses a locked mix (music and voice each at a fixed level) so your usual sliders don't throw it off, and the music ducks under the speech, then comes back between lines. The last title frame is held until the take finishes, so the closing line can land on the title. Your everyday volume settings return when the movie ends. A click or most keys still skip back to the menu; F3 and F12 remain available during the intro. You can turn the voice-over off in Settings.
+
+### Keys and settings
+
+Settings (F2) now has three tabs: **Sound**, **Video**, and **Controls**.
+
+**Sound** still has music on/off, music and effects volume, and the silence between tunes. It also has a toggle (and volume) for the introduction voice-over. Changes apply at once.
+
+**Video** lets you choose:
+
+- fullscreen (also F11 or Alt+Enter, and the choice is remembered)
+- original 4:3 or widescreen 16:9 (a 1708×960 canvas)
+- how the game is scaled to the window: Fit, Integer, or Stretch
+- nearest or linear filtering
+- VSync
+- a windowed size
+
+In widescreen, the system view, galaxy map, list views, research tree and planet screen grow into the extra width. Screens that stay 4:3 are centred on a starfield.
+
+**Controls** lets you rebind almost every key. The defaults are a left-hand cluster around WASD:
+
+- **C** planets (colonies)
+- **W** ships (warships)
+- **R** research
+- **S** species
+- **A** galaxy map (on the galaxy map, this returns to the last system you opened)
+
+Click a row and press a key to bind it; Esc cancels. If the key is already used in the same context, the two bindings swap. **Defaults** restores the cluster. The number keys 1–9 stay reserved for fleet groups. Bindings are stored in `aiscendancy.json`.
+
+F1 or **?** still shows the full key help, which follows the current bindings.
+
+### Fleets and movement
+
+You can select several of your ships at once, in the fleet list or the system's ships tab, using ordinary Windows list behaviour: a plain click selects one ship, Ctrl+click toggles, Shift+click selects a range. The list stays open while you add to the group. A destination then orders every selected ship; each one finds its own path. Enter or a double-click still opens a single ship. **N** (Navigate) sends the whole group to one system. **X** cancels the group's orders and disarms their shots.
+
+**Ctrl+1–9** saves the current selection as a session group (from the fleet list or the system view). **1–9** recalls it, dropping ships that have been destroyed or scrapped. Press the same number again quickly to jump to the first living ship in that group.
+
+### Research
+
+The research tree now shows **every** technology: known, available, the current topic, and locked ones. Locked techs are dimmed and labelled, with their cost and prerequisites in the right-hand box, so you can plan ahead.
+
+**T** toggles a table of the whole tree. **Ctrl+click** or **Q** queues a tech and any missing prerequisites, in a valid order; a second Ctrl+click removes it. When the current topic finishes, the next available item in the queue starts on its own. **[** and **]** move the selected queued item. The queue is saved with the game. The rules for what you may actually study are unchanged.
+
+### Day-to-day play
+
+**Hold Space** to let days keep passing. A tap still ends one day. After a short pause, held Space advances a day at a steady pace, and **stops** on an event, a popup, a warning, or defeat. After a stop it does not resume until you release Space and press it again.
+
+The interface now has quiet **click, confirm and cancel** sounds. The click is the original's button sound when that file is available; otherwise a short synthesized one. They play more softly than the music and combat cues, and not on every mouse motion or auto-advanced day.
+
+### Windows installer
+
+This fork includes the **source** for a Windows installer (`installer/`). It installs only the remake. It first looks for an installed copy of Ascendancy, and can also use a CD or a disc image (`.iso`, `.bin`/`.cue`, `.img` or `.mdf`). The three game archives are copied into the remake's own folder, so you do not need the disc after setup. The original game data is never bundled in the installer. Built installer binaries are not kept in this repository; see `installer/README.md` if you want to build one.
 
 ## Build and run on Linux
 
@@ -52,11 +135,10 @@ take precedence over the file.
 
 `./aiscendancy -h` lists every flag.
 
-## Build and run on Windows (untested)
+## Build and run on Windows
 
-The author has not tested this part. Ebiten needs no C compiler on
-Windows. Install Go 1.24 or later, then run in a terminal from the
-repository:
+Ebiten needs no C compiler on Windows. Install Go 1.24 or later, then run
+in a terminal from the repository:
 
 ```bat
 go build -o aiscendancy.exe ./cmd/aiscendancy
@@ -66,18 +148,21 @@ aiscendancy.exe -game C:\path\to\Ascend
 You can also build the Windows binary from Linux:
 
 ```bash
-GOOS=windows GOARCH=amd64 go build -o aiscendancy.exe ./cmd/aiscendancy
+CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -o aiscendancy.exe ./cmd/aiscendancy
 ```
 
-The `aiscendancy.json` file works the same way as on Linux. In JSON,
-double the backslashes: `{ "game": "C:\\Games\\Ascend" }`. F5 saves to
+This fork has been built and played on Windows. The `aiscendancy.json` file
+works the same way as on Linux. In JSON, double the backslashes:
+`{ "game": "C:\\Games\\Ascend" }`. F5 saves to
 `%LOCALAPPDATA%\aiscendancy\quick.json.gz`.
 
 In the game:
+
 - The mouse is enough to play everything.
-- Space or the mouse's forward button ends the day.
-- Esc or the back button goes back.
-- F5 saves and F9 loads. F2 opens the settings and F3 toggles the music.
+- Space or the mouse's forward button ends the day; hold Space to keep days passing.
+- Esc opens the game menu on the map, or goes back on other screens.
+- F5 saves and F9 loads. F2 opens Settings (sound, video and controls). F3 toggles the music. F11 or Alt+Enter toggles fullscreen.
+- Optional introduction voice-over: put `voiceover/intro_vo.ogg` next to the executable.
 
 ## What is in it
 
@@ -90,8 +175,10 @@ In the game:
 - `cmd/savestat`: compares saves.
 - `cob/`, `shp/`, `flic/`, `dip/`, `help/`, `sound/`: readers for the original's file formats.
 - `sav/`, `cmd/savedump`: a reader for the original's save games. It was used to calibrate the cluster generator.
+- `installer/`: source for the Windows installer and the small helper that copies the original game files from a folder, a CD or a disc image. No original data and no built binaries live here.
 
 The `docs/` directory explains the work in detail:
+
 - `formats.md`: the file formats.
 - `rules.md`: every rule, with its source.
 - `screens.md`: each screen, against the original's.
@@ -103,5 +190,7 @@ go test ./...      # tests that need the game's files skip without them
 
 ## Licence
 
-The code is under the MIT licence (`LICENSE`). *Ascendancy* and its assets
-belong to their owners. This project is not affiliated with them.
+The code is under the MIT licence (`LICENSE`). Copyright for the original
+remake is held by Mathieu CUNY; changes in this fork are offered under the
+same licence. *Ascendancy* and its assets belong to their owners. This
+project is not affiliated with them.

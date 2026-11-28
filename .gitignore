@@ -3,14 +3,49 @@ cob0/
 cob1/
 cob2/
 *.cob
-# Built binaries: go build -o bin/... (a bare `go build ./cmd/cob` collides with cob/)
+*.COB
+ASCEND00
+ASCEND01
+ASCEND02
+
+# Audio, video and assets ripped or recorded from the original game.
+# The program may load an optional voiceover/intro_vo.ogg beside the
+# executable; the file itself must not be in this repository.
+*.ogg
+*.wav
+*.mp3
+*.flac
+*.flc
+*.voc
+voiceover/
+/sfx
+
+# Disc images of the original game.
+*.iso
+*.bin
+*.cue
+*.img
+*.mdf
+
+# Built binaries and installers: go build -o bin/... (a bare `go build ./cmd/cob` collides with cob/)
 /bin/
-*.png
+*.exe
+*.msi
+/aiscendancy
+installer/payload/
+installer/AIscendancy-Setup.exe
+
 # Screenshots and notes pulled from the web: not ours to commit.
+*.png
 /reference/
 docs/third-party/
+
 # The window's standing flags (cmd/aiscendancy/config.go): this machine's, not the repo's.
 /aiscendancy.json
+
 # Action journals (-journal, package journal): one machine's plays.
 *.jsonl
-sfx
+
+# Secrets and local env.
+.env
+*.pem
