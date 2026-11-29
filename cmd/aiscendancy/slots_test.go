@@ -838,3 +838,22 @@ func TestSlotsSelectThenLoad(t *testing.T) {
 		t.Fatal("double-click did not ask to overwrite")
 	}
 }
+
+// TestQuitFooterClear: the buttons end a full quitPad above the
+// footer's stone rim (not on it), and Yes/No sit inside the footer's
+// dark bar, the frame art's rows 217..247.
+func TestQuitFooterClear(t *testing.T) {
+	rim := quitBox.Y1 - dlgFootH
+	if quitMenu.Y1+quitPad > rim {
+		t.Errorf("Main menu bottom %d + pad %d runs into the footer rim at %d", quitMenu.Y1, quitPad, rim)
+	}
+	if got, want := quitYes.Y0, quitBox.Y1-(256-217)*zoom; got != want {
+		t.Errorf("Yes/No top %d, want the dark bar's top %d", got, want)
+	}
+	if got, want := quitYes.Y1, quitBox.Y1-(256-248)*zoom; got != want {
+		t.Errorf("Yes/No bottom %d, want the dark bar's bottom %d", got, want)
+	}
+	if l, r := quitMenu.X0-quitBox.X0, quitBox.X1-quitMenu.X1; l != r {
+		t.Errorf("side margins %d and %d differ", l, r)
+	}
+}

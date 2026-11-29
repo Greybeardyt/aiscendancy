@@ -23,7 +23,7 @@ During a game, **Esc** on the galaxy map or a system view opens a proper menu in
 - return to the **Main menu** (the current game is closed)
 - or quit the program
 
-If you are about to leave unsaved progress, the dialog tells you so. **Yes** and **No** still confirm or cancel. Esc on other screens still goes back, and on the title screen it does nothing, so you don't close the game by accident. Defeat and victory screens can also send you to a new game or out to the desktop.
+If you are about to leave unsaved progress, the dialog tells you so. **Yes** and **No** still confirm or cancel. The dialog is sized to fit its buttons, with even margins and the Yes/No bar kept clear at the bottom. Esc on other screens still goes back, and on the title screen it does nothing, so you don't close the game by accident. Defeat and victory screens can also send you to a new game or out to the desktop.
 
 ### Load and save
 

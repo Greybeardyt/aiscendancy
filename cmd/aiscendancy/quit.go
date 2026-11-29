@@ -42,7 +42,16 @@ const (
 	quitBarInset   = 8 * zoom
 	quitBarH       = 31 * zoom
 	quitPad        = 3 * discGap
-	dlgBarOrigY    = 217 // help.shp frame 0: the bar's top, original px
+	// quitTitlePad is the gap under the last title line: half quitPad,
+	// since a text line's box already carries slack below the glyphs,
+	// so the space above the buttons looks the same as below them.
+	quitTitlePad = quitPad / 2
+	// help.shp frame 0 (336x256 original px): the footer's stone rim
+	// starts at row 209, the dark Yes/No bar runs 217..247, the bottom
+	// rim 248..255. A taller dialog is split at the rim (dlgFootOrigY),
+	// so the whole footer, rim included, stays at the bottom.
+	dlgFootOrigY = 209
+	dlgFootH     = (256 - dlgFootOrigY) * zoom // the footer's height, native px
 )
 
 func init() { layoutQuit() }
@@ -56,7 +65,7 @@ func layoutQuit() {
 	lines := len(quitPrompt.lines)
 	titleH := dlgTitleY + zoom*promptLineH*lines
 	block := quitButtonRows*discOKH + (quitButtonRows-1)*2*discGap
-	h := titleH + quitPad + block + quitPad + quitBarH + quitBarInset
+	h := titleH + quitTitlePad + block + quitPad + dlgFootH
 	if minH := (376 - 120) * zoom; h < minH {
 		h = minH
 	}
@@ -81,12 +90,12 @@ func layoutQuit() {
 
 // quitButtons lays row k of the buttons out: discOKW x discOKH, 2 x
 // discGap apart, the four rows' block centred between the title lines
-// and the Yes/No bar, with quitPad above and below.
+// and the footer's rim, with quitPad above and below.
 func quitButtons(k int) (left, right rect) {
 	cx := (quitBox.X0 + quitBox.X1) / 2
 	titleBottom := quitBox.Y0 + dlgTitleY + zoom*promptLineH*len(quitPrompt.lines)
-	availTop := titleBottom + quitPad
-	availBot := quitYes.Y0 - quitPad
+	availTop := titleBottom + quitTitlePad
+	availBot := quitBox.Y1 - dlgFootH - quitPad // above the footer's rim
 	block := quitButtonRows*discOKH + (quitButtonRows-1)*2*discGap
 	y0 := availTop + (availBot-availTop-block)/2 + k*(discOKH+2*discGap)
 	y1 := y0 + discOKH
@@ -399,7 +408,7 @@ func drawDlgFrame(dst *ebiten.Image, sp *assets.Sprite, box rect) {
 		drawSprite(dst, sp, float64(box.X0), float64(box.Y0))
 		return
 	}
-	split := dlgBarOrigY
+	split := dlgFootOrigY
 	if split <= 0 || split >= src.Dy() {
 		drawSprite(dst, sp, float64(box.X0), float64(box.Y0))
 		return
@@ -411,27 +420,20 @@ func drawDlgFrame(dst *ebiten.Image, sp *assets.Sprite, box rect) {
 	// rule as a normal prompt (drawSprite).
 	drawSprite(clipped(dst, rect{box.X0, box.Y0, box.X1, box.Y0 + topH}), sp, float64(box.X0), float64(box.Y0))
 	drawSprite(clipped(dst, rect{box.X0, box.Y1 - botH, box.X1, box.Y1}), sp, float64(box.X0), float64(box.Y1-natH))
-	edge := 8 * zoom
+	// The gap between: the frame's band just above the footer (side
+	// rims and the starfield inside), tiled down, so the stretch shows
+	// no seam.
 	gap := rect{box.X0, box.Y0 + topH, box.X1, box.Y1 - botH}
-	if gap.Y1 > gap.Y0 && src.Dx()*zoom > 2*edge {
-		// Tile a 1px source row just above the bar for the side borders.
-		row := src.Min.Y + split - 1
-		if row < src.Min.Y {
-			row = src.Min.Y
-		}
-		srcImg := sp.Image
-		left := srcImg.SubImage(image.Rect(src.Min.X, row, src.Min.X+8, row+1)).(*ebiten.Image)
-		right := srcImg.SubImage(image.Rect(src.Max.X-8, row, src.Max.X, row+1)).(*ebiten.Image)
+	band := min(64, split)
+	if gap.Y1 > gap.Y0 && band > 0 {
+		src0 := src.Min.Y + split - band
+		strip := sp.Image.SubImage(image.Rect(src.Min.X, src0, src.Max.X, src0+band)).(*ebiten.Image)
 		gdst := clipped(dst, gap)
-		for y := gap.Y0; y < gap.Y1; y += zoom {
+		for y := gap.Y0; y < gap.Y1; y += band * zoom {
 			var op ebiten.DrawImageOptions
 			op.GeoM.Scale(zoom, zoom)
 			op.GeoM.Translate(float64(box.X0), float64(y))
-			gdst.DrawImage(left, &op)
-			var op2 ebiten.DrawImageOptions
-			op2.GeoM.Scale(zoom, zoom)
-			op2.GeoM.Translate(float64(box.X1-edge), float64(y))
-			gdst.DrawImage(right, &op2)
+			gdst.DrawImage(strip, &op)
 		}
 	}
 }
