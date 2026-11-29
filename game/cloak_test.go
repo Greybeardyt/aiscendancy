@@ -94,8 +94,10 @@ func TestShipsSeenCloaked(t *testing.T) {
 	if !has(g.ShipsSeenAll(e1, star), in) || !has(g.HostilesAll(e1, star), in) {
 		t.Error("the bots' view misses the cloaked ship")
 	}
-	if g.Engaged(e1, star) {
-		t.Error("engaged against a hidden ship alone")
+	// Engaged none the less: e1's armed ship fires blind at the hostile
+	// cloaked colony (CanHitPlanet), never at the hidden ship.
+	if !g.Engaged(e1, star) {
+		t.Error("not engaged at a cloaked enemy colony")
 	}
 	if !slices.Contains(g.CombatStars(), star) {
 		t.Error("fixture: no fight at the star")

@@ -194,10 +194,21 @@ func TestEngaged(t *testing.T) {
 		}, true},
 		{"no combat star", 0, func(t *testing.T, f fix) { f.tg.Lane = lane(f) }, false},
 		// 1's armed ship at 0's shielded home, no ship of 0's there: the
-		// planet alone is the fight, unless cloaked.
+		// planet alone is the fight, cloaked too (the armed ship fires
+		// blind at the cloaker), but not for an unarmed ship.
 		{"a shielded colony alone", 1, func(t *testing.T, f fix) { shieldedAlone(f.g, f.sh, f.tg, lane(f)) }, true},
 		{"a shielded colony alone, cloaked", 1, func(t *testing.T, f fix) {
 			shieldedAlone(f.g, f.sh, f.tg, lane(f))
+			f.g.Empires[0].Colonies[0].Planet.Orbit[1] = OrbitalCloaker
+		}, true},
+		{"a cloaked colony alone, unarmed ship", 1, func(t *testing.T, f fix) {
+			shieldedAlone(f.g, f.sh, f.tg, lane(f))
+			f.tg.Design = hulk
+			f.g.Empires[0].Colonies[0].Planet.Orbit[1] = OrbitalCloaker
+		}, false},
+		{"a cloaked colony alone, armed ship in a lane", 1, func(t *testing.T, f fix) {
+			shieldedAlone(f.g, f.sh, f.tg, lane(f))
+			f.tg.Lane = lane(f)
 			f.g.Empires[0].Colonies[0].Planet.Orbit[1] = OrbitalCloaker
 		}, false},
 	} {

@@ -679,7 +679,11 @@ func (g *Game) Engaged(e *Empire, star int) bool {
 // defendedFoes is the empires, ascending, mutually Hostile with e whose
 // colony at star has an orbital defence e sees (SeesOrbit), or one of e's
 // guns there may hit (gunHits, blind at a cloaked
-// orbit): a shielded planet with no ship around is still a fight.
+// orbit): a shielded planet with no ship around is still a fight. A
+// colony whose orbit e cannot see (a foreign Orbital Cloaker) counts too
+// when an armed ship of e's is out of the lanes there: CanHitPlanet lets
+// it fire blind at that orbit, whose cascade holds the cloaker at least
+// (greybord: auto-attack and the player's rounds reach cloaked planets).
 func (g *Game) defendedFoes(e *Empire, star int) []int {
 	var out []int
 	for _, o := range g.Empires {
@@ -690,12 +694,25 @@ func (g *Game) defendedFoes(e *Empire, star int) []int {
 			return c.Star == star && (e.SeesOrbit(c.Planet) && slices.ContainsFunc(c.Planet.Orbit[:], func(it Item) bool {
 				_, ok := it.Defence()
 				return ok
-			}) || slices.ContainsFunc(e.Colonies, func(m *Colony) bool { return m.Star == star && g.gunHits(e, m, c.PlanetIdx) }))
+			}) || slices.ContainsFunc(e.Colonies, func(m *Colony) bool { return m.Star == star && g.gunHits(e, m, c.PlanetIdx) }) ||
+				!e.SeesOrbit(c.Planet) && g.blindShot(e, star, c.PlanetIdx))
 		}) {
 			out = append(out, o.Index)
 		}
 	}
 	return out
+}
+
+// blindShot reports an armed ship of e's out of the lanes and out of any
+// orbit at star, and planet pl one e may arm at (CanHitPlanet): the
+// ship's guns reach it once the rounds bring it in range.
+func (g *Game) blindShot(e *Empire, star, pl int) bool {
+	if g.CanHitPlanet(e, star, pl) != nil {
+		return false
+	}
+	return slices.ContainsFunc(e.Ships, func(s *Starship) bool {
+		return s.Star == star && s.Lane < 0 && s.Orbit < 0 && s.Design.Weapons() > 0
+	})
 }
 
 // UsableEnergy reports s's energy left enough for a hop or a shot: its
