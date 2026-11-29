@@ -254,7 +254,7 @@ func TestFleetBuilds(t *testing.T) {
 	col := e.Colonies[0]
 	d := game.FixtureColonyShip
 	col.Project = &game.Project{Item: game.Ship, Slot: -1, Orbital: true, Design: &d}
-	if n := fleetEntries(e); n != len(e.Ships)+1 || build(e, n-1) != col || build(e, 0) != nil {
+	if n := fleetEntries(e); n != len(e.Ships)+1 || build(e, n-1).Colony != col || build(e, 0) != nil {
 		t.Fatalf("%d entries, the last %v", n, build(e, n-1))
 	}
 	s := newFleetScreen()
@@ -264,11 +264,11 @@ func TestFleetBuilds(t *testing.T) {
 		t.Errorf("row %d: entry %d", i, got)
 	}
 	want := [fleetLines]string{d.Name, "yard " + col.Planet.Name, "being built, " + projectDays(col)}
-	if got := buildLines(col); got != want || d.Colonizers() == 0 {
+	if got := buildLines(build(e, i)); got != want || d.Colonizers() == 0 {
 		t.Errorf("build lines %q, want %q", got, want)
 	}
 	col.Project.ShipName = "Ark"
-	if got := buildLines(col); got[0] != "Ark" {
+	if got := buildLines(build(e, i)); got[0] != "Ark" {
 		t.Errorf("a named build: %q", got[0])
 	}
 	scs := s.open(a, i)

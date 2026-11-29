@@ -405,6 +405,19 @@ func (g *Game) validColony(i int, col *Colony) error {
 			return fmt.Errorf("project: %w", err)
 		}
 	}
+	for k, pj := range col.Yards {
+		switch {
+		case pj == nil:
+			return fmt.Errorf("yard %d: missing", k)
+		case pj.Item != Ship || !pj.Orbital || pj.Refit != "":
+			return fmt.Errorf("yard %d: not a ship", k)
+		case pj.Slot < 0:
+			return fmt.Errorf("yard %d: slot %d", k, pj.Slot)
+		}
+		if err := pj.validate(p); err != nil {
+			return fmt.Errorf("yard %d: %w", k, err)
+		}
+	}
 	for k, q := range col.Queue {
 		if err := validTarget(p, q.Item, q.Cell, q.Slot, q.Orbital); err != nil {
 			return fmt.Errorf("queue %d: %w", k, err)

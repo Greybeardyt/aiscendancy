@@ -143,10 +143,12 @@ type planetScreen struct {
 	// panelOn: the project panel (its cancel cross aside) hovered.
 	placeItem game.Item
 	panelOn   bool
+	// yardOn is the Shipyards box's row hovered, −1 none (yards.go).
+	yardOn int
 }
 
 func newPlanetScreen(star, planet int) *planetScreen {
-	return &planetScreen{star: star, idx: planet, projOn: game.NoItem, qOn: -1, placeItem: game.NoItem}
+	return &planetScreen{star: star, idx: planet, projOn: game.NoItem, qOn: -1, placeItem: game.NoItem, yardOn: -1}
 }
 
 // cancel drops the settler, the question, the picker, the dialog or the
@@ -266,6 +268,11 @@ func (s *planetScreen) leftClick(a *app) (screen, error) {
 		return nil, s.clickPanel(a)
 	case s.projOn != game.NoItem:
 		return nil, s.clickProject(a, s.projOn)
+	case s.yardOn >= 0 && s.col != nil:
+		return s.clickYard(a, s.yardOn)
+	case s.slotOK && s.yardInSlot(s.slot) != nil:
+		s.askCancelYard(s.yardInSlot(s.slot))
+		return nil, nil
 	}
 	return s.clickSlot(a)
 }
@@ -520,6 +527,8 @@ func (s *planetScreen) answerCancel(yes bool) {
 		s.col.Cancel()
 		s.refitDue = s.refitAsk
 		s.nextDue = s.refitAsk == nil && !s.projAsk
+	} else if yes && s.col != nil && s.doomed != nil {
+		s.col.CancelYard(s.doomed) // a yard ship (yards.go); false when it launched meanwhile
 	}
 	s.confirm, s.doomed, s.projAsk, s.refitAsk, s.scrapAsk = nil, nil, false, nil, nil
 }
@@ -631,6 +640,10 @@ func (s *planetScreen) hoverAt(a *app, x, y float64) {
 	if k, up := s.queueAt(x, y); k >= 0 {
 		s.qOn, s.qUp, s.cellOK, s.slotOK = k, up, false, false
 	}
+	s.yardOn = -1
+	if k, in := s.yardAt(x, y); in {
+		s.yardOn, s.cellOK, s.slotOK = k, false, false
+	}
 	if s.cancelShown() && cancelRect.has(x, y) {
 		s.xOn, s.cellOK, s.slotOK = true, false, false
 	} else if s.col != nil && panels[4].has(x, y) {
@@ -706,6 +719,7 @@ func (s *planetScreen) Render(a *app, sc *ebiten.Image) {
 			strokeDiamond(sc, x, y, yellow, zoom)
 		}
 	}
+	s.drawYards(a, sc)
 	s.drawGhosts(a, sc)
 	s.drawPlaceGhost(a, sc)
 	o, onShip := s.hoveredShip(a)
@@ -757,9 +771,9 @@ func (s *planetScreen) Text(a *app, frame *ebiten.Image) {
 	if s.confirm != nil {
 		defer func() {
 			s.confirm.draw(a, frame)
-			if s.col != nil && s.col.Project == s.doomed && s.doomed != nil {
+			if s.col != nil && s.doomed != nil && (s.col.Project == s.doomed || s.yardInSlot(s.doomed.Slot) == s.doomed) {
 				b := dlgBox
-				drawProjectPic(a, frame, s.col, float64(b.X0+b.X1)/2, float64(b.Y0+dlgCancelPicY), float64(b.X1-b.X0-8*padX), dlgCancelPicH)
+				drawProjectPicOf(a, frame, s.col, s.doomed, float64(b.X0+b.X1)/2, float64(b.Y0+dlgCancelPicY), float64(b.X1-b.X0-8*padX), dlgCancelPicH)
 			}
 		}()
 	}
@@ -777,6 +791,9 @@ func (s *planetScreen) Text(a *app, frame *ebiten.Image) {
 		outputBadge(frame, v, panels[i].X1, panels[i].Y1)
 	}
 	s.queueText(frame)
+	if s.pick == nil {
+		s.yardText(a, frame)
+	}
 
 	here, colour := "", textColour
 	o, onShip := s.hoveredShip(a)
@@ -808,6 +825,11 @@ func (s *planetScreen) Text(a *app, frame *ebiten.Image) {
 		here = s.squareText(a)
 	case onShip:
 		here = s.slotShipText(a, o)
+	case s.yardOn >= 0:
+		here = s.yardLine(a, s.yardOn)
+	case s.slotOK && s.yardInSlot(s.slot) != nil:
+		pj := s.yardInSlot(s.slot)
+		here = fmt.Sprintf("orbit %d - %s rising, %s (click: cancel it)", s.slot, yardShipName(pj), shipDays(s.col, pj))
 	case s.slotOK && s.orbitVeiled:
 		here = orbitCloakedLine
 	case s.slotOK:
@@ -1289,7 +1311,12 @@ func colonyShips(g *game.Game, col *game.Colony) string {
 // drawProjectPic paints col's project centred on (cx,cy): a ship or
 // refit as its hull fitted to w x h, else its planitem frame at zoom.
 func drawProjectPic(a *app, dst *ebiten.Image, col *game.Colony, cx, cy, w, h float64) {
-	pj := col.Project
+	drawProjectPicOf(a, dst, col, col.Project, cx, cy, w, h)
+}
+
+// drawProjectPicOf is drawProjectPic for col's project pj (the main
+// Project or a yard ship).
+func drawProjectPicOf(a *app, dst *ebiten.Image, col *game.Colony, pj *game.Project, cx, cy, w, h float64) {
 	done := projDone(pj)
 	k := float64(zoom)
 	sp := a.spr("planitem", int(projItem(col, pj)))

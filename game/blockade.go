@@ -44,7 +44,7 @@ func (c *Colony) Blockaded() bool {
 func (g *Game) blockades() {
 	for _, e := range g.Empires {
 		for _, c := range e.Colonies {
-			c.blockaded = c.Blockaded()
+			c.blockaded = c.Blockaded() || len(c.Yards) > 0 && c.Blockader() >= 0
 		}
 	}
 }

@@ -109,6 +109,14 @@ Right click or Shift with the key steps backwards. The filters combine, and "sho
 
 Each ship's status line is coloured: **idle** is yellow, and an idle ship out of the lanes in a system where you can see a ship at war with you reads **combat** in red-orange. That uses the same hostile-ship check as combat itself, and the Combat filter matches exactly those ships. Ships with orders keep their order text.
 
+### Several ships at once from several Shipyards
+
+A colony with more than one Shipyard builds more than one ship at a time. The main project works as before: it builds anything, a ship included. Each Shipyard past the first adds a **yard** that builds ships only. So N Shipyards build up to N ships at once, or N−1 ships while the main project builds a structure. One Shipyard plays exactly like the original.
+
+Each ship under construction gets the colony's **full** daily industry, so more yards means more ships. You still pay for each yard (240 industry and an orbit slot), and each ship reserves its crew from the start and takes a free orbit slot while it's built. Every ship in progress counts toward the fleet cap. A blockade stops every yard, as it stops the main project in orbit, and an ongoing project (Endless Party and so on) switches the industry off for the yards too. You can't abandon a Shipyard that the ships under construction need.
+
+The colony screen shows a **SHIPYARDS** box with one row per Shipyard: each ship's name and days left, then the free yards. Click a free yard to open the ship designer, and Build starts the ship there. Click a ship's row, or its orbit slot, to cancel it. The ships list (**W**) shows every ship under construction as its own "being built, N days" row. The computer players are unchanged: they never build a second Shipyard.
+
 ### App icon
 
 The game has its own icon: a stone alien head in a teal stone frame, an original image made for this fork (not the 1995 game's art). It shows on the .exe, the window's title bar and the taskbar, the Start menu and Desktop shortcuts, and the installer. The sources are in `cmd/aiscendancy/icon/`. The exe's icon and version info come from `cmd/aiscendancy/winres/winres.json`, built into the committed `rsrc_windows_*.syso` files with `go-winres make --arch amd64,386` (run in `cmd/aiscendancy`). A plain `go build` picks them up, so only rerun it if the icon changes.

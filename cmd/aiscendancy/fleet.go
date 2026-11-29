@@ -133,13 +133,21 @@ func (s *fleetScreen) row(y float64) int {
 	return -1
 }
 
-// fleetBuilds are e's colonies building a ship, in Colonies order (the
-// entries after the ships).
-func fleetBuilds(e *game.Empire) []*game.Colony {
-	var out []*game.Colony
+// fleetBuild is one ship in progress: its colony and its project (the
+// main Project or one of the Yards).
+type fleetBuild struct {
+	*game.Colony
+	pj *game.Project
+}
+
+// fleetBuilds are e's ships in progress, in Colonies order, each
+// colony's main project first, then its yards (the entries after the
+// ships).
+func fleetBuilds(e *game.Empire) []*fleetBuild {
+	var out []*fleetBuild
 	for _, c := range e.Colonies {
-		if c.Project != nil && c.Project.Item == game.Ship {
-			out = append(out, c)
+		for _, pj := range c.ShipProjects() {
+			out = append(out, &fleetBuild{c, pj})
 		}
 	}
 	return out
@@ -159,8 +167,8 @@ func (s *fleetScreen) ship(a *app, r int) int {
 	return -1
 }
 
-// build is entry i's colony when i is a build, nil for a ship.
-func build(e *game.Empire, i int) *game.Colony {
+// build is entry i's build when i is one, nil for a ship.
+func build(e *game.Empire, i int) *fleetBuild {
 	if i < len(e.Ships) {
 		return nil
 	}
@@ -256,13 +264,26 @@ func shipLines(e *game.Empire, sh *game.Starship) [fleetLines]string {
 
 // buildLines are a build's three lines: its ship's name (the class when
 // Spawn will name it), "yard <planet>", "being built, N days".
-func buildLines(c *game.Colony) [fleetLines]string {
-	pj := c.Project
+func buildLines(b *fleetBuild) [fleetLines]string {
+	pj := b.pj
 	name := pj.ShipName
 	if name == "" {
 		name = pj.Design.Name
 	}
-	return [fleetLines]string{name, "yard " + c.Planet.Name, "being built, " + projectDays(c)}
+	return [fleetLines]string{name, "yard " + b.Planet.Name, "being built, " + shipDays(b.Colony, pj)}
+}
+
+// shipDays is the ship in progress pj's days left at c's industry ("N
+// days", at least 1), "no industry", "blockaded".
+func shipDays(c *game.Colony, pj *game.Project) string {
+	d, ok := c.ShipDaysLeft(pj)
+	switch {
+	case c.ShipBlockaded():
+		return "blockaded"
+	case !ok:
+		return "no industry"
+	}
+	return dayCount(max(1, d))
 }
 
 // fleetCounts is box 1's text: the ships, the builds when any, the cap
@@ -470,7 +491,7 @@ func (s *fleetScreen) drawScene(a *app, dst *ebiten.Image, r, i int) {
 		if back.Image != nil {
 			back.DrawAt(cell, x0+float64(back.Image.Bounds().Dx())/2, cy)
 		}
-		drawProjectPic(a, cell, c, shipX, cy, fleetShipW, fleetShipH)
+		drawProjectPicOf(a, cell, c.Colony, c.pj, shipX, cy, fleetShipW, fleetShipH)
 		return
 	}
 	ship := a.spr(shipBank(a.e.Species), int(a.e.Ships[i].Design.Hull))
@@ -534,7 +555,7 @@ func (s *fleetScreen) Text(a *app, frame *ebiten.Image) {
 		var sh *game.Starship
 		var d, left game.Design
 		if b := build(a.e, i); b != nil {
-			lines, d = buildLines(b), *b.Project.Design
+			lines, d = buildLines(b), *b.pj.Design
 			left = d
 		} else {
 			sh = a.e.Ships[i]

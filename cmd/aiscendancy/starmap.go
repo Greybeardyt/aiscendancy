@@ -879,7 +879,7 @@ func starPennants(g *game.Game, e *game.Empire) [][]pennant {
 		}
 	}
 	for _, c := range e.Colonies {
-		if pj := c.Project; pj != nil && (pj.Item == game.Ship || pj.Refit != "") && len(out[c.Star]) == 0 {
+		if pj := c.Project; (len(c.ShipProjects()) > 0 || pj != nil && pj.Refit != "") && len(out[c.Star]) == 0 {
 			out[c.Star] = append(out[c.Star], pennant{empire: e.Index, ghost: true})
 		}
 	}

@@ -231,6 +231,11 @@ func (g *Game) industryBoost(i int) (string, []Report, error) {
 			pj.Progress = min(pj.Progress+ind, pj.Cost())
 			n++
 		}
+		for _, pj := range c.Yards { // each yard ship gets the whole industry (yards.go)
+			ind, _, _ := c.Output()
+			pj.Progress = min(pj.Progress+ind, pj.Cost())
+			n++
+		}
 	}
 	if n == 0 {
 		return "", nil, errors.New("no project running")

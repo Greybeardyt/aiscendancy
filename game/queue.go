@@ -111,6 +111,9 @@ func (c *Colony) CanEnqueueOrbital(r *Research, it Item, slot int) error {
 	if err := queueable(r, it); err != nil {
 		return err
 	}
+	if c.yardSlot(slot) {
+		return fmt.Errorf("orbit slot %d is in use: a ship rises there", slot)
+	}
 	return orbitErr(c.Planned(), it, slot)
 }
 

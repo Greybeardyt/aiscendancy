@@ -124,7 +124,7 @@ func entryStar(e *game.Empire, i int) int {
 
 func entryHull(e *game.Empire, i int) game.Hull {
 	if c := build(e, i); c != nil {
-		return c.Project.Design.Hull
+		return c.pj.Design.Hull
 	}
 	return e.Ships[i].Design.Hull
 }

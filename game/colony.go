@@ -52,6 +52,9 @@ type Colony struct {
 	Pop     int      // population units
 	Growth  int      // prosperity banked toward the next unit, 0..GrowthCost
 	Project *Project // nil when idle; an ongoing one (Item.Ongoing) gives way to any start
+	// Yards is the ships rising in the extra yard slots, one per Shipyard
+	// past the first (yards.go); omitted from older saves.
+	Yards []*Project `json:",omitempty"`
 	// Queue is the constructions waiting for the project (queue.go), the
 	// head first; started by Next.
 	Queue []Queued `json:",omitempty"`
@@ -80,6 +83,10 @@ type Colony struct {
 	// blockaded is Blockaded at the day's start (Game.blockades), read
 	// and cleared by EndDay. Not saved.
 	blockaded bool
+	// launched is the Ship projects today's EndDay completed, in their
+	// Built events' order (the main project's first), read by
+	// Empire.endDay. Not saved.
+	launched []*Project
 }
 
 // Traits are the owner's species' (they bend CanStart and the
@@ -152,6 +159,9 @@ func (c *Colony) Busy() int {
 	used, _ := c.Planet.Population()
 	if c.Project != nil {
 		used += c.Project.Item.Info().UsePop
+	}
+	for _, pj := range c.Yards {
+		used += pj.Item.Info().UsePop
 	}
 	return used
 }
@@ -411,7 +421,13 @@ func (c *Colony) CanStartOrbital(r *Research, it Item, slot int) error {
 	if err := c.common(r, it); err != nil {
 		return err
 	}
-	return orbitErr(c.Planet, it, slot)
+	if err := orbitErr(c.Planet, it, slot); err != nil {
+		return err
+	}
+	if c.yardSlot(slot) {
+		return fmt.Errorf("orbit slot %d is in use: a ship rises there", slot)
+	}
+	return nil
 }
 
 // orbitErr is CanStartOrbital's verdict on the target alone: slot of
@@ -672,6 +688,9 @@ func (c *Colony) AbandonOrbital(slot int) error {
 	if it, pj := c.Planet.Orbit[slot], c.Project; pj != nil && c.needs(it) && c.orbitCount(it) == 1 {
 		return fmt.Errorf("%s is in use: %s", it, pj.what())
 	}
+	if n := len(c.ShipProjects()); c.Planet.Orbit[slot] == Shipyard && n > 0 && c.Shipyards() <= n {
+		return fmt.Errorf("%s is in use: %d ships building", Shipyard, n)
+	}
 	it := c.Planet.Orbit[slot]
 	c.Planet.DemolishOrbital(slot)
 	if c.journal != nil {
@@ -787,6 +806,7 @@ func (c *Colony) EndDay(r *Research, key uint64) []Event {
 	}
 	ind, res, pros := c.Output()
 	launching := false // a Ship completed: its crew is still in Pop
+	c.launched = nil
 	blockaded := c.blockaded
 	c.blockaded = false
 
@@ -810,6 +830,7 @@ func (c *Colony) EndDay(r *Research, key uint64) []Event {
 					Text: fmt.Sprintf("%s refitted at %s", pj.Refit, c.Planet.Name)})
 			case pj.Item == Ship: // the Empire launches it
 				launching = true
+				c.launched = append(c.launched, pj)
 			case pj.Item == Terraforming:
 				err = c.Planet.Terraform(pj.Cell)
 			case pj.Item == LushGrowthBomb:
@@ -848,6 +869,11 @@ func (c *Colony) EndDay(r *Research, key uint64) []Event {
 		}
 	} else if !idleIndustryLost {
 		c.Carry += ind
+	}
+	if len(c.Yards) > 0 {
+		yev, yl := c.yardsDay(ind, blockaded)
+		ev = append(ev, yev...)
+		launching = launching || yl
 	}
 
 	if t, ok := r.Advance(res); ok {

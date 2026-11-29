@@ -146,7 +146,7 @@ func (g *Game) Invade(e *Empire, s *Starship) ([]Report, error) {
 		return []Report{{e.Index, mine}, {te.Index, theirs}}, nil
 	}
 	col.cancel()
-	col.Queue = nil // the loser's plans
+	col.Queue, col.Yards = nil, nil // the loser's plans
 	// The capture says it all: no blockade news after it.
 	col.Armed, col.OrbitShots, col.Tractors, col.BlockedBy = nil, [OrbitSlots]int{}, 0, 0
 	i := slices.Index(te.Colonies, col)

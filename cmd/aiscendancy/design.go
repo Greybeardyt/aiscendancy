@@ -1195,7 +1195,7 @@ func (s *designScreen) buildTime() string {
 	case n == 1:
 		days = "1 day"
 	}
-	if s.col.Running() { // Build is refused until it completes
+	if s.col.Running() && s.col.FreeYards() == 0 { // Build is refused until a yard is free
 		return "busy: " + days
 	}
 	return days

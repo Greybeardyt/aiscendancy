@@ -42,6 +42,9 @@ func freeSlotsOf(p *game.Planet, c *game.Colony) []int {
 		if c != nil && c.Project != nil && c.Project.Orbital && buildsInPlace(c.Project) && c.Project.Slot == k {
 			continue
 		}
+		if c != nil && slices.ContainsFunc(c.Yards, func(pj *game.Project) bool { return pj.Slot == k }) {
+			continue
+		}
 		if c != nil && slices.ContainsFunc(c.Queue, func(q game.Queued) bool { return q.Orbital && q.Slot == k }) {
 			continue
 		}

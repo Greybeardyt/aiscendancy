@@ -162,9 +162,7 @@ func (e *Empire) Fleet() (n, capa int) { return e.fleet(), ShipsPerSystem * e.Co
 func (e *Empire) fleet() int {
 	n := len(e.Ships)
 	for _, c := range e.Colonies {
-		if c.Project != nil && c.Project.Item == Ship {
-			n++
-		}
+		n += len(c.ShipProjects())
 	}
 	return n
 }
@@ -174,7 +172,7 @@ func (e *Empire) fleet() int {
 func (e *Empire) shipSlot(c *Colony) (int, error) {
 	err := fmt.Errorf("%s: no free orbit slot", c.Planet.Name)
 	for slot := range OrbitSlots {
-		if err = c.CanStartOrbital(e.Research, Ship, slot); err == nil {
+		if err = e.shipAt(c, slot); err == nil {
 			return slot, nil
 		}
 	}
@@ -202,6 +200,16 @@ func (e *Empire) CanBuildShip(c *Colony, d Design) error {
 func (e *Empire) CanStartShip(c *Colony, slot int) error {
 	if err := e.fleetCap(); err != nil {
 		return err
+	}
+	return e.shipAt(c, slot)
+}
+
+// shipAt is c's verdict on a Ship in slot: the main slot's
+// (CanStartOrbital) when the main project is not Running, else an extra
+// yard slot's (yards.go).
+func (e *Empire) shipAt(c *Colony, slot int) error {
+	if c.Running() {
+		return c.canStartYard(e.Research, slot)
 	}
 	return c.CanStartOrbital(e.Research, Ship, slot)
 }
@@ -232,12 +240,16 @@ func (e *Empire) BuildShipNamed(c *Colony, d Design, name string) error {
 		return err
 	}
 	slot, _ := e.shipSlot(c)
-	if err := c.startOrbital(e.Research, Ship, slot); err != nil {
-		return err
-	}
 	d.Parts, d.Slots = slices.Clone(d.Parts), slices.Clone(d.Slots)
-	c.Project.Design, c.Project.ShipName = &d, name
-	c.credit() // startOrbital credited up to the item's cost; the design costs more
+	if c.Running() { // an extra yard slot (yards.go): no carry, the main project's
+		c.Yards = append(c.Yards, &Project{Item: Ship, Slot: slot, Orbital: true, Design: &d, ShipName: name})
+	} else {
+		if err := c.startOrbital(e.Research, Ship, slot); err != nil {
+			return err
+		}
+		c.Project.Design, c.Project.ShipName = &d, name
+		c.credit() // startOrbital credited up to the item's cost; the design costs more
+	}
 	if e.journal != nil {
 		en := e.entry("build")
 		en.Colony, en.Design, en.Slot = c.Planet.Name, d.Name, slot
@@ -294,7 +306,9 @@ func (e *Empire) shipNameTaken(name string) bool {
 	if e.ship(name) != nil {
 		return true
 	}
-	return slices.ContainsFunc(e.Colonies, func(c *Colony) bool { return c.Project != nil && c.Project.ShipName == name })
+	return slices.ContainsFunc(e.Colonies, func(c *Colony) bool {
+		return slices.ContainsFunc(c.ShipProjects(), func(pj *Project) bool { return pj.ShipName == name })
+	})
 }
 
 // ShipNameFor is the naming box's proposal and Spawn's default: class
@@ -575,9 +589,11 @@ func (e *Empire) endDay(seed uint64, rounds []int, es []*Empire) []Event {
 	for _, c := range e.Colonies {
 		c.OrbitShots, c.Armed, c.Tractors = [OrbitSlots]int{}, nil, 0
 		pj := c.Project
+		nl := 0 // the next of c.launched: one per Built Ship, in order
 		for _, x := range c.EndDay(e.Research, DigKey(seed, e.Index, e.Day)) {
 			if x.Kind == Built && x.Item == Ship {
-				s := e.launch(c, pj)
+				s := e.launch(c, c.launched[nl])
+				nl++
 				x.Text = fmt.Sprintf("%s launched at %s", s.Name, c.Planet.Name)
 			}
 			if x.Kind == Refitted {

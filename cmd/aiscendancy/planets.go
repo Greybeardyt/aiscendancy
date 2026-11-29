@@ -300,6 +300,9 @@ func colonyLines(e *game.Empire, cl *game.Cluster, c *game.Colony) (name, desc, 
 	case free == 0: // idle for want of people, not of a choice
 		proj = "No Project/No Pop."
 	}
+	if n := len(c.Yards); n > 0 { // the extra yards' ships (game/yards.go)
+		proj += fmt.Sprintf(" +%d in yards", n)
+	}
 	return c.Planet.Name, planetDesc(c.Planet), starLabel(e, cl, c.Star), proj, pp.foot
 }
 
