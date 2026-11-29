@@ -42,6 +42,9 @@ type settings struct {
 	filter     filterMode
 	vsync      bool
 	winW, winH int
+	// originalArt draws the original portraits, large pictures and title
+	// backdrop instead of the HD ones (hdart.go, titlehd.go).
+	originalArt bool
 }
 
 // The steps: the sliders snap to volStep, the gap goes by gapStep up to
@@ -77,10 +80,11 @@ const (
 	setFilter
 	setVsync
 	setWinSize
+	setArt
 	numVideoRows
 )
 
-var videoLabels = [numVideoRows]string{"Fullscreen", "Aspect", "Scale", "Filter", "VSync", "Window size"}
+var videoLabels = [numVideoRows]string{"Fullscreen", "Aspect", "Scale", "Filter", "VSync", "Window size", "Original art"}
 
 // The panel's rows, top to bottom.
 const (
@@ -181,6 +185,7 @@ func (s settings) videoKeys() map[string]any {
 		"vsync":         s.vsync,
 		"window-width":  ww,
 		"window-height": wh,
+		"original-art":  s.originalArt,
 	}
 }
 
@@ -350,6 +355,8 @@ func videoClick(s settings, x, y float64) settings {
 		s.vsync = !s.vsync
 	case setCtrl(setWinSize).has(x, y):
 		s.winW, s.winH = nextWindowSize(s.winW, s.winH)
+	case setCtrl(setArt).has(x, y):
+		s.originalArt = !s.originalArt
 	}
 	return s
 }
@@ -394,7 +401,7 @@ func (a *app) drawSettings(frame *ebiten.Image) {
 			aspect = "Widescreen 16:9"
 		}
 		vals := [numVideoRows]string{
-			onOff(s.fullscreen), aspect, s.scale.label(), s.filter.label(), onOff(s.vsync), windowSizeLabel(s.winW, s.winH),
+			onOff(s.fullscreen), aspect, s.scale.label(), s.filter.label(), onOff(s.vsync), windowSizeLabel(s.winW, s.winH), artLabel(s.originalArt),
 		}
 		for k, l := range videoLabels {
 			r := setCtrl(k)
@@ -499,4 +506,12 @@ func writeConfig(path string, keys map[string]any) error {
 		return err
 	}
 	return os.Rename(tmp, path)
+}
+
+// artLabel is the Original art row's value.
+func artLabel(original bool) string {
+	if original {
+		return "On (1995 art)"
+	}
+	return "Off (HD art)"
 }

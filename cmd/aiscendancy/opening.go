@@ -167,7 +167,7 @@ func (s *openingScreen) choose(a *app, k int) error {
 }
 
 func (s *openingScreen) Render(a *app, sc *ebiten.Image) {
-	a.opening.draw(sc)
+	a.opening.draw(sc, a.set.originalArt)
 	for k := range numOpenLabels {
 		r := openSlot(k)
 		sc.SubImage(image.Rect(r.X0, r.Y0, r.X1, r.Y1)).(*ebiten.Image).Fill(s.tone(k, openFill))

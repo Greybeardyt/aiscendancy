@@ -98,11 +98,12 @@ type app struct {
 	charged     bool           // the ability popup waits (an AbilityReady of ours)
 	victory     game.Victory   // the victory popup waits (a Won of ours), NoVictory none
 
-	savePath   string // where F5 saves and F9 loads
-	lastPath   string // saveLast's file, the opening's Resume; "" none (tests)
-	configPath string // where the settings' Done writes, "" nowhere (tests)
-	autoAttack bool   // combat auto-attack (autofire.go), "auto-attack" in the config
-	bind       keymap // current hotkeys; bindSet false means defaults
+	savePath   string                   // where F5 saves and F9 loads
+	lastPath   string                   // saveLast's file, the opening's Resume; "" none (tests)
+	configPath string                   // where the settings' Done writes, "" nowhere (tests)
+	autoAttack bool                     // combat auto-attack (autofire.go), "auto-attack" in the config
+	hdCache    map[hdKey]*assets.Sprite // the HD portraits read (hdart.go), nil entries missing
+	bind       keymap                   // current hotkeys; bindSet false means defaults
 	bindSet    bool
 	set        settings        // sound and video settings in force (settings.go)
 	genome     *bot.Genome     // -genome: a fresh bot's (botConfig), nil the fixed policy
@@ -537,6 +538,9 @@ func (a *app) spr(bank string, frame int) *assets.Sprite {
 	s, err := a.a.Sprite(bank, frame)
 	if err != nil {
 		log.Fatal(err)
+	}
+	if h := a.hdSprite(bank, frame, s); h != nil { // hdart.go
+		return h
 	}
 	return s
 }

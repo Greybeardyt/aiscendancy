@@ -114,6 +114,10 @@ type Sprite struct {
 	Image  *ebiten.Image
 	Offset image.Point // Box.Min - Center: the Image's top-left relative to the origin
 	Frame  *shp.Frame
+	// Scale, when not 0, draws Image at that scale, smoothly (FilterLinear),
+	// before Offset: a high-resolution stand-in for a frame drawn at the
+	// frame's own size and place (cmd/aiscendancy's HD portraits).
+	Scale float64
 }
 
 // Sprite makes (once) the drawable form of one frame of a bank.
@@ -221,6 +225,10 @@ func (s *Sprite) Draw(dst *ebiten.Image, op *ebiten.DrawImageOptions) {
 	}
 	o := *op
 	o.GeoM.Reset()
+	if s.Scale != 0 {
+		o.GeoM.Scale(s.Scale, s.Scale)
+		o.Filter = ebiten.FilterLinear
+	}
 	o.GeoM.Translate(float64(s.Offset.X), float64(s.Offset.Y))
 	o.GeoM.Concat(op.GeoM)
 	dst.DrawImage(s.Image, &o)

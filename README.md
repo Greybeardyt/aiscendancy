@@ -117,6 +117,12 @@ Each ship under construction gets the colony's **full** daily industry, so more 
 
 The colony screen shows a **SHIPYARDS** box with one row per Shipyard: each ship's name and days left, then the free yards. Click a free yard to open the ship designer, and Build starts the ship there. Click a ship's row, or its orbit slot, to cancel it. The ships list (**W**) shows every ship under construction as its own "being built, N days" row. The computer players are unchanged: they never build a second Shipyard.
 
+### HD race portraits and the Original art setting
+
+The race portraits and the large race pictures can be drawn from 4x upscaled copies of the original art. The game reads them at run time from `hd/portraits/<Species>.png` and `hd/portraits/large/<Species>.png` next to the exe. They are not in this repository or the exe, because they're derived from the 1995 art. Each one is drawn smoothly at the original's exact size and position. If a file is missing, the game draws the original instead.
+
+**Settings → Video → Original art** (`"original-art"` in aiscendancy.json, off by default) switches back to the original portraits, large pictures and title backdrop. It takes effect immediately.
+
 ### App icon
 
 The game has its own icon: a stone alien head in a teal stone frame, an original image made for this fork (not the 1995 game's art). It shows on the .exe, the window's title bar and the taskbar, the Start menu and Desktop shortcuts, and the installer. The sources are in `cmd/aiscendancy/icon/`. The exe's icon and version info come from `cmd/aiscendancy/winres/winres.json`, built into the committed `rsrc_windows_*.syso` files with `go-winres make --arch amd64,386` (run in `cmd/aiscendancy`). A plain `go build` picks them up, so only rerun it if the icon changes.

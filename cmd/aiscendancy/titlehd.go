@@ -195,9 +195,10 @@ func coverOp(w, h, sw, sh int) ebiten.DrawImageOptions {
 }
 
 // draw paints the opening's backdrop: the HD art over the canvas, the
-// frame and lettering at zoom over it; the old picture when no HD.
-func (o *openingArt) draw(sc *ebiten.Image) {
-	if o.hd == nil {
+// frame and lettering at zoom over it; the old picture when no HD or
+// original (the Settings' Original art).
+func (o *openingArt) draw(sc *ebiten.Image, original bool) {
+	if o.hd == nil || original {
 		var op ebiten.DrawImageOptions
 		op.GeoM.Scale(zoom, zoom)
 		sc.DrawImage(o.picture, &op)

@@ -92,6 +92,9 @@ func topScreen(cl *game.Cluster, name string) (screen, error) {
 	if name == "" {
 		return nil, nil
 	}
+	if name == "newgame" { // the New Game screen needs no game (a -shot of its species page)
+		return newNewGameScreen(), nil
+	}
 	mk, ok := topScreens[name]
 	if !ok {
 		names := slices.Sorted(maps.Keys(topScreens))
@@ -148,7 +151,7 @@ func main() {
 	genome := flag.String("genome", "", "every fresh bot (a new game's, a save's empire without one) plays this genome (cmd/fuzz -o); a loaded save's bots keep theirs")
 	journalPath := flag.String("journal", "", "append every action taken in the game, the player's and the bots', to this JSON Lines file (package journal); none when empty")
 	fullscreen := flag.Bool("fullscreen", true, "start fullscreen (F11 or Alt+Enter toggles it)")
-	config := flag.String("config", configDefault, "standing flag values and the settings (sound and video: music, volume, music-gap, sfx, voice, intro-voiceover, widescreen, scale, filter, vsync, window-width, window-height: the last of those there only; fullscreen is also a command-line flag), a JSON object keyed by flag name (config.go, aiscendancy.json.example); the command line wins")
+	config := flag.String("config", configDefault, "standing flag values and the settings (sound and video: music, volume, music-gap, sfx, voice, intro-voiceover, widescreen, scale, filter, vsync, window-width, window-height, original-art: the last of those there only; fullscreen is also a command-line flag), a JSON object keyed by flag name (config.go, aiscendancy.json.example); the command line wins")
 	// The settings panel's keys: in the config file only (config.go),
 	// except fullscreen, which is also a command-line flag.
 	sound := flag.NewFlagSet("settings", flag.ContinueOnError)
@@ -165,6 +168,7 @@ func main() {
 	vsync := sound.Bool("vsync", true, "vertical sync (settings)")
 	winW := sound.Int("window-width", 1280, "window width when windowed (settings)")
 	winH := sound.Int("window-height", 960, "window height when windowed (settings)")
+	originalArt := sound.Bool("original-art", false, "draw the original race portraits, pictures and title instead of the HD ones in hd/ beside the exe (settings)")
 	flag.Parse()
 	named := false
 	flag.Visit(func(f *flag.Flag) { named = named || f.Name == "config" })
@@ -196,6 +200,7 @@ func main() {
 		filter:     parseFilterMode(*filterName),
 		vsync:      *vsync,
 		winW:       *winW, winH: *winH,
+		originalArt: *originalArt,
 	}
 	a.applyVideo()
 	if *genome != "" {

@@ -103,7 +103,7 @@ func TestSettings(t *testing.T) {
 	want := map[string]any{
 		"game": "/g", "music": false, "volume": 0.6, "sfx": 0.5, "intro-voiceover": true, "music-gap": "1m30s",
 		"fullscreen": false, "widescreen": false, "scale": "fit", "filter": "nearest", "vsync": false,
-		"window-width": float64(1280), "window-height": float64(960),
+		"window-width": float64(1280), "window-height": float64(960), "original-art": false,
 	}
 	if len(m) != len(want) {
 		t.Errorf("config %s", b)
