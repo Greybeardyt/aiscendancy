@@ -96,6 +96,19 @@ Fights no longer need a click for every gun.
 
 None of this changes the combat rules. Convoys are the one movement addition: they only hold faster ships back at stops, and never move a ship faster than its own drive. The other bindings ignore their key while Ctrl is held, so Ctrl+A no longer opens the galaxy map.
 
+### Fleet list filters and status colours
+
+The fleet list (**W**) has filters in the two spare boxes on the right:
+
+- **System** (click, or **F6**): All, or one of the systems where you have ships or builds. A ship in a lane counts under the system it's heading to.
+- **Size** (click, or **F7**): All, Small, Medium, Large or Enormous.
+- **Status** (click, or **F8**): All, Idle, Combat, Moving, In orbit, Building or Refitting.
+- **Name**: click the box or press **Ctrl+F** and type. It matches any part of the name and ignores case. Enter or Esc stops typing; Backspace erases, Ctrl+Backspace clears it.
+
+Right click or Shift with the key steps backwards. The filters combine, and "showing X of Y" counts what's left. **[clear]** or **F4** resets them all. **[select all]** or **Ctrl+A** selects every ship shown, and Shift+click ranges only cover the rows shown. So you can, for example, filter the idle ships in one system, select them all and press **N** to send them off as a convoy. Changing a filter drops any selected ships it hides, so N never sends ships you can't see. The filters stay set while the program is open (the system resets when you load or start a game).
+
+Each ship's status line is coloured: **idle** is yellow, and an idle ship out of the lanes in a system where you can see a ship at war with you reads **combat** in red-orange. That uses the same hostile-ship check as combat itself, and the Combat filter matches exactly those ships. Ships with orders keep their order text.
+
 ### Research
 
 The research tree now shows **every** technology: known, available, the current topic, and locked ones. Locked techs are dimmed and labelled, with their cost and prerequisites in the right-hand box, so you can plan ahead.

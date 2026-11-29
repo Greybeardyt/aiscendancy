@@ -91,8 +91,10 @@ func (s *fleetScreen) toggleGroup(sh *game.Starship) {
 	s.group = append(s.group, sh)
 }
 
-func (s *fleetScreen) selectRange(e *game.Empire, sh *game.Starship) {
-	from, to := fleetRowOf(e, s.groupAt), fleetRowOf(e, sh)
+// selectRange selects the rows shown (list, the filtered view's ships)
+// from groupAt to sh.
+func (s *fleetScreen) selectRange(list []*game.Starship, sh *game.Starship) {
+	from, to := slices.Index(list, s.groupAt), slices.Index(list, sh)
 	if from < 0 || to < 0 {
 		s.setOnly(sh)
 		return
@@ -102,7 +104,7 @@ func (s *fleetScreen) selectRange(e *game.Empire, sh *game.Starship) {
 	}
 	s.sel, s.group = sh, nil
 	var picked []*game.Starship
-	for _, p := range e.Ships[from : to+1] {
+	for _, p := range list[from : to+1] {
 		picked = append(picked, p)
 	}
 	if !slices.Contains(picked, sh) {
@@ -132,7 +134,7 @@ func (s *fleetScreen) clickEntry(a *app, i int) {
 	sh := a.e.Ships[i]
 	switch {
 	case shiftDown() && fleetRowOf(a.e, s.groupAt) >= 0:
-		s.selectRange(a.e, sh)
+		s.selectRange(s.viewShips(a), sh)
 		a.uiClick()
 	case ctrlDown() && !shiftDown():
 		s.toggleGroup(sh)
@@ -319,9 +321,9 @@ func (s *fleetScreen) revealSel(a *app) {
 	if s.sel == nil || a.e == nil {
 		return
 	}
-	i := fleetRowOf(a.e, s.sel)
+	i := slices.Index(s.view(a), fleetRowOf(a.e, s.sel))
 	if i < 0 {
-		return
+		return // filtered out
 	}
 	n := fleetRows()
 	if i < s.off {

@@ -119,11 +119,11 @@ func keyTableFor(km keymap) []keySection {
 			{"S", "save as template"},
 		}},
 		{keysLists, []keyRow{
-			{"Up / Down", "a line"},
-			{"PgUp / PgDn", "a page"},
+			{"Up, Down / PgUp, PgDn", "a line / a page"},
 			{"Home", "top"},
 			{"click, right click", "go to the planet, ship, line"},
 			{"Ctrl, Shift, " + k(bindNavigate) + ", 1-9", "fleet: add, range, send; save / recall"},
+			{"F6-F8, F4, Ctrl+F/A", "fleet: filter, clear, name, all"},
 			{"click outside the log", "close it"},
 			{"click a save", "select it; Load or double-click plays"},
 			{"Delete", "the selected save, after a confirm"},

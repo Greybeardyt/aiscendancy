@@ -143,6 +143,8 @@ type app struct {
 	// fleetGroups are the Ctrl+1..9 saved ship selections (session only).
 	// fleetJumpN/T time a second 1..9 press that jumps to the group.
 	fleetGroups [9][]*game.Starship
+	// fleetFilter is the fleet list's filters (session only, fleetfilter.go).
+	fleetFilter fleetFilter
 	fleetJumpN  int
 	fleetJumpT  int
 
@@ -188,6 +190,7 @@ func (a *app) setGame(g *game.Game, player int) {
 	a.warn = nil
 	a.resQueue = nil
 	a.fleetGroups = [9][]*game.Starship{}
+	a.fleetFilter.star = 0 // star indices are the old game's
 	a.fleetJumpN, a.fleetJumpT = 0, 0
 	a.lastSystem, a.lastSystemSet = 0, false
 	a.g, a.player, a.e, a.cl = g, player, g.Empires[player], g.Cluster
@@ -245,6 +248,7 @@ func (a *app) loadFrom(path string) error {
 	a.planetsSort = min(max(f.View.PlanetsSort, 0), sortKeys-1)
 	a.resQueue = slices.Clone(f.View.ResearchQueue)
 	a.fleetGroups = [9][]*game.Starship{}
+	a.fleetFilter.star = 0 // star indices are the old game's
 	a.fleetJumpN, a.fleetJumpT = 0, 0
 	a.startNextResearch()
 	return nil

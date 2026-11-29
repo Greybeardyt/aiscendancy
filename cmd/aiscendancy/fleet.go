@@ -35,13 +35,17 @@ type fleetScreen struct {
 	groupAt    *game.Starship
 	lastClickI int
 	lastClickT int
+	// typingName: the name filter box has the keys; filterHover is the
+	// filter target under the cursor (fleetfilter.go).
+	typingName  bool
+	filterHover int
 }
 
 func newFleetScreen() *fleetScreen { return &fleetScreen{hover: -1, news: newNewsView()} }
 
 func (s *fleetScreen) Enter(*app) {}
 
-const fleetHelp = "wheel/arrows: scroll  S: species\nCtrl/Shift+click: select  N: send  Enter: go\nEsc: back"
+const fleetHelp = "wheel/arrows: scroll  S: species\nCtrl/Shift+click: select  N: send\nEnter: go  Esc: back  Ctrl+A: all"
 
 // Row geometry, native px: a row is three bigFace lines plus
 // fleetRowGap, the lines centred in it. Left to right, fleetGap apart:
@@ -144,8 +148,15 @@ func fleetBuilds(e *game.Empire) []*game.Colony {
 func fleetEntries(e *game.Empire) int { return len(e.Ships) + len(fleetBuilds(e)) }
 
 // ship is the entry row r shows, −1 when none: a Ships index below
-// len(Ships), else len(Ships) plus a fleetBuilds index.
-func (s *fleetScreen) ship(a *app, r int) int { return listIndex(s.off, r, fleetEntries(a.e)) }
+// len(Ships), else len(Ships) plus a fleetBuilds index. The rows are
+// the filtered view's.
+func (s *fleetScreen) ship(a *app, r int) int {
+	v := s.view(a)
+	if k := listIndex(s.off, r, len(v)); k >= 0 {
+		return v[k]
+	}
+	return -1
+}
 
 // build is entry i's colony when i is a build, nil for a ship.
 func build(e *game.Empire, i int) *game.Colony {
@@ -158,7 +169,7 @@ func build(e *game.Empire, i int) *game.Colony {
 func (s *fleetScreen) lineAt(a *app, y float64) int { return s.ship(a, s.row(y)) }
 
 func (s *fleetScreen) scroll(a *app, d int) {
-	s.off = min(max(s.off+d, 0), max(0, fleetEntries(a.e)-fleetRows()))
+	s.off = min(max(s.off+d, 0), max(0, len(s.view(a))-fleetRows()))
 }
 
 // open is what a click on entry i pushes: a ship's system, the ship
@@ -300,31 +311,49 @@ func (s *fleetScreen) Update(a *app) error {
 	s.off = keyScroll(s.off, fleetRows())
 	s.scroll(a, 0) // ships may have gone since
 	s.prune(a.e)
-	if onSpeciesKey(a, a.bindDown(bindSpecies)) {
-		return nil
-	}
-	if a.bindDown(bindNavigate) {
-		s.failNav(a)
-		if a.top() != s {
+	if s.typingName {
+		s.nameInput(a) // the box has the keys: no hotkey below
+	} else {
+		if onSpeciesKey(a, a.bindDown(bindSpecies)) {
 			return nil
 		}
-	}
-	if keyJustPressed(ebiten.KeyEnter) || keyJustPressed(ebiten.KeyNumpadEnter) {
-		s.openSel(a)
-		if a.top() != s {
-			return nil
+		if a.bindDown(bindNavigate) {
+			s.failNav(a)
+			if a.top() != s {
+				return nil
+			}
 		}
-	}
-	if a.bindDown(bindCancelOrder) {
-		s.cancelOrders(a)
+		if keyJustPressed(ebiten.KeyEnter) || keyJustPressed(ebiten.KeyNumpadEnter) {
+			s.openSel(a)
+			if a.top() != s {
+				return nil
+			}
+		}
+		if a.bindDown(bindCancelOrder) {
+			s.cancelOrders(a)
+		}
+		s.filterKeys(a)
 	}
 	s.btn = fleetButton(x, y)
+	s.filterHover = filterAt(x, y)
 	if pressed {
 		return nil
+	}
+	if press && s.typingName && s.filterHover != filterName {
+		s.typingName = false // a click elsewhere lets the box go
 	}
 	s.hover = -1
 	if mapArea.has(x, y) {
 		s.hover = s.row(y)
+	}
+	if s.filterHover != filterNone {
+		switch {
+		case press:
+			s.pressFilter(a, s.filterHover, 1)
+		case inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonRight):
+			s.pressFilter(a, s.filterHover, -1)
+		}
+		return nil
 	}
 	if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonRight) {
 		if s.sel != nil {
@@ -458,7 +487,7 @@ func (s *fleetScreen) drawScene(a *app, dst *ebiten.Image, r, i int) {
 
 // Render paints the chrome, then each row's icon cell (drawScene).
 func (s *fleetScreen) Render(a *app, sc *ebiten.Image) {
-	drawMapChrome(a, sc, 3)
+	drawMapChrome(a, sc, len(mapStack))
 	drawNewsBox(sc, newsBox)
 	dst := clipped(sc, mapArea)
 	for r := range fleetRows() {
@@ -472,15 +501,19 @@ func (s *fleetScreen) Render(a *app, sc *ebiten.Image) {
 		}
 		s.drawScene(a, dst, r, i)
 	}
-	drawScrollCues(a, sc, fleetBox(), s.off, fleetRows(), fleetEntries(a.e))
+	drawScrollCues(a, sc, fleetBox(), s.off, fleetRows(), len(s.view(a)))
 }
 
 // Text writes each row's lines (each cut), its design's mini gauges, a
 // ship's hull and energy gauges on the first two lines, the consumables
 // (a ship's left, a build's design's) on the third, the boxes, the news.
 func (s *fleetScreen) Text(a *app, frame *ebiten.Image) {
-	if fleetEntries(a.e) == 0 {
+	total, shown := fleetEntries(a.e), len(s.view(a))
+	switch {
+	case total == 0:
 		ui.Print(frame, "no ships yet", bigFace, fleetTextX(), fleetLineY(0, 0), textColour)
+	case shown == 0:
+		ui.Print(frame, "no ships match the filters (F4: clear)", bigFace, fleetTextX(), fleetLineY(0, 0), textColour)
 	}
 	for r := range fleetRows() {
 		i := s.ship(a, r)
@@ -497,13 +530,17 @@ func (s *fleetScreen) Text(a *app, frame *ebiten.Image) {
 		} else {
 			sh = a.e.Ships[i]
 			lines, d, left = shipLines(a.e, sh), sh.Design, sh.Aboard()
+			lines[2] = statusText(a.g, a.e, sh)
 		}
 		if r == s.hover || sh != nil && s.isSelected(sh) {
 			c = yellow
 		}
 		for line, str := range lines {
-			f := fleetFace(line)
-			ui.Print(frame, fitWidth(str, fleetTextW(), f), f, fleetTextX(), fleetTextY(r, line), c)
+			f, lc := fleetFace(line), c
+			if line == fleetLines-1 && sh != nil {
+				lc = statusColour(fleetState(a.g, a.e, sh), c) // idle yellow, combat red-orange
+			}
+			ui.Print(frame, fitWidth(str, fleetTextW(), f), f, fleetTextX(), fleetTextY(r, line), lc)
 		}
 		y0 := fleetLineY(r, 0)
 		for k, b := range designBars(d) {
@@ -529,6 +566,7 @@ func (s *fleetScreen) Text(a *app, frame *ebiten.Image) {
 		designs = yellow
 	}
 	putBox(frame, mapStack[2], "Designs", bigFace, designs)
+	s.drawFilters(a, frame, shown, total)
 	s.news.text(a, frame)
 }
 
