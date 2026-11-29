@@ -145,10 +145,16 @@ type planetScreen struct {
 	panelOn   bool
 	// yardOn is the Shipyards box's row hovered, −1 none (yards.go).
 	yardOn int
+	// recent is the recent buildings bar's buttons, qRows the queue
+	// stack's rows left under it (layoutRecent); recentOn the icon
+	// hovered, NoItem none (recent.go).
+	recent   []recentButton
+	qRows    int
+	recentOn game.Item
 }
 
 func newPlanetScreen(star, planet int) *planetScreen {
-	return &planetScreen{star: star, idx: planet, projOn: game.NoItem, qOn: -1, placeItem: game.NoItem, yardOn: -1}
+	return &planetScreen{star: star, idx: planet, projOn: game.NoItem, qOn: -1, placeItem: game.NoItem, yardOn: -1, recentOn: game.NoItem}
 }
 
 // cancel drops the settler, the question, the picker, the dialog or the
@@ -264,6 +270,11 @@ func (s *planetScreen) leftClick(a *app) (screen, error) {
 		return nil, s.col.QueueUp(s.qOn)
 	case s.qOn >= 0 && s.col != nil:
 		return nil, s.dequeue(a, s.qOn)
+	case s.recentOn != game.NoItem:
+		if b, ok := s.recentButton(s.recentOn); ok {
+			return nil, s.clickRecent(a, b)
+		}
+		return nil, nil
 	case s.panelOn:
 		return nil, s.clickPanel(a)
 	case s.projOn != game.NoItem:
@@ -468,6 +479,7 @@ func (s *planetScreen) startAt(a *app, it game.Item, at game.Cell) error {
 	}
 	if err == nil {
 		a.uiOK()
+		a.noteBuilt(it)
 	}
 	return err
 }
@@ -640,6 +652,11 @@ func (s *planetScreen) hoverAt(a *app, x, y float64) {
 	if k, up := s.queueAt(x, y); k >= 0 {
 		s.qOn, s.qUp, s.cellOK, s.slotOK = k, up, false, false
 	}
+	s.layoutRecent(a)
+	s.recentOn = game.NoItem
+	if b, ok := s.recentAt(x, y); ok {
+		s.recentOn, s.cellOK, s.slotOK = b.item, false, false
+	}
 	s.yardOn = -1
 	if k, in := s.yardAt(x, y); in {
 		s.yardOn, s.cellOK, s.slotOK = k, false, false
@@ -663,6 +680,7 @@ func (s *planetScreen) hoveredShip(a *app) (orbitShip, bool) {
 // orbit, hover, then the chrome (trimming spills) and the panels.
 func (s *planetScreen) Render(a *app, sc *ebiten.Image) {
 	sc.Fill(color.Black)
+	s.layoutRecent(a)
 	tilePlanetView(sc, a.spr("17np", 4))
 	s.drawGlobe(a, sc)
 
@@ -760,6 +778,7 @@ func (s *planetScreen) Render(a *app, sc *ebiten.Image) {
 	s.drawPanelCue(sc)
 	s.drawCancelCross(sc)
 	s.drawProjButtons(a, sc)
+	s.drawRecent(a, sc)
 	s.drawQueueStack(a, sc)
 	if s.pick != nil {
 		s.pick.draw(a, sc)
@@ -791,6 +810,9 @@ func (s *planetScreen) Text(a *app, frame *ebiten.Image) {
 		outputBadge(frame, v, panels[i].X1, panels[i].Y1)
 	}
 	s.queueText(frame)
+	if s.pick == nil && s.dlg == nil {
+		s.recentTip(frame)
+	}
 	if s.pick == nil {
 		s.yardText(a, frame)
 	}
@@ -811,6 +833,10 @@ func (s *planetScreen) Text(a *app, frame *ebiten.Image) {
 		here = s.squareText(a) + " - no Colony Base here"
 	case s.settler != nil && !onShip && s.projOn == game.NoItem:
 		here = "Create Colony: click a square for the Colony Base (Esc: cancel)"
+	case s.recentOn != game.NoItem && s.col != nil:
+		if b, ok := s.recentButton(s.recentOn); ok {
+			here = s.recentLine(b)
+		}
 	case s.panelOn && s.placing():
 		here = "click: stop placing " + s.placeItem.String()
 	case s.panelOn:

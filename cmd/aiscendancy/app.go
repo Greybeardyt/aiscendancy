@@ -101,6 +101,7 @@ type app struct {
 	savePath   string                   // where F5 saves and F9 loads
 	lastPath   string                   // saveLast's file, the opening's Resume; "" none (tests)
 	configPath string                   // where the settings' Done writes, "" nowhere (tests)
+	recent     []game.Item              // the colony screen's recent buildings (recent.go), "recent-builds" in the config
 	autoAttack bool                     // combat auto-attack (autofire.go), "auto-attack" in the config
 	hdCache    map[hdKey]*assets.Sprite // the HD portraits read (hdart.go), nil entries missing
 	bind       keymap                   // current hotkeys; bindSet false means defaults

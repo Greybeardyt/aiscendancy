@@ -202,7 +202,10 @@ func orbitMini(a *app, c *game.Colony) [game.OrbitSlots]miniTile {
 
 // drawMini paints sp shrunk to fit r (linear filter), its drawn box
 // centred: Sprite.Draw puts the box at the position plus Offset.
-func drawMini(dst *ebiten.Image, sp *assets.Sprite, r rect) {
+func drawMini(dst *ebiten.Image, sp *assets.Sprite, r rect) { drawMiniAlpha(dst, sp, r, 1) }
+
+// drawMiniAlpha is drawMini at alpha (a faded icon).
+func drawMiniAlpha(dst *ebiten.Image, sp *assets.Sprite, r rect, alpha float32) {
 	if sp.Image == nil {
 		return
 	}
@@ -213,6 +216,9 @@ func drawMini(dst *ebiten.Image, sp *assets.Sprite, r rect) {
 	op.GeoM.Scale(k, k)
 	op.GeoM.Translate(float64(r.X0+r.X1)/2-k*(float64(sp.Offset.X)+w/2), float64(r.Y0+r.Y1)/2-k*(float64(sp.Offset.Y)+h/2))
 	op.Filter = ebiten.FilterLinear
+	if alpha < 1 {
+		op.ColorScale.ScaleAlpha(alpha)
+	}
 	sp.Draw(dst, &op)
 }
 

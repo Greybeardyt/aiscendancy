@@ -117,6 +117,10 @@ Each ship under construction gets the colony's **full** daily industry, so more 
 
 The colony screen shows a **SHIPYARDS** box with one row per Shipyard: each ship's name and days left, then the free yards. Click a free yard to open the ship designer, and Build starts the ship there. Click a ship's row, or its orbit slot, to cancel it. The ships list (**W**) shows every ship under construction as its own "being built, N days" row. The computer players are unchanged: they never build a second Shipyard.
 
+### Recent buildings bar
+
+The colony screen has a small grid of icons on the right, under the planet-wide project buttons: the surface buildings you last started or queued, most recent first (8 at most, kept across colonies and games as `"recent-builds"` in aiscendancy.json). Click one to arm it (a soft blue frame), then click as many squares as you like: each accepting square starts it or queues it, exactly as the square's own build menu would. Click the armed icon again, right click or press Esc to stop. A faded icon has no free square that takes it here; hovering shows its name and why. The queue stack under it gives up a few rows to make room.
+
 ### HD race portraits and the Original art setting
 
 The race portraits and the large race pictures can be drawn from 4x upscaled copies of the original art. The game reads them at run time from `hd/portraits/<Species>.png` and `hd/portraits/large/<Species>.png` next to the exe. They are not in this repository or the exe, because they're derived from the 1995 art. Each one is drawn smoothly at the original's exact size and position. If a file is missing, the game draws the original instead.

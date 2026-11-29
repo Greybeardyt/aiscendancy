@@ -92,13 +92,26 @@ func queueShown(n int) (shown, more int) {
 	return queueRows - 1, n - (queueRows - 1)
 }
 
+// queueShownNow is queueShown in the rows the recent bar leaves
+// (layoutRecent; all of them before any layout).
+func (s *planetScreen) queueShownNow(n int) (shown, more int) {
+	rows := s.qRows
+	if rows <= 0 || rows > queueRows {
+		rows = queueRows
+	}
+	if n <= rows {
+		return n, 0
+	}
+	return rows - 1, n - (rows - 1)
+}
+
 // queueAt is the stack entry under native (x,y), up on its ▼ (never the
 // head's); −1 none.
 func (s *planetScreen) queueAt(x, y float64) (int, bool) {
 	if s.col == nil {
 		return -1, false
 	}
-	shown, _ := queueShown(len(s.col.Queue))
+	shown, _ := s.queueShownNow(len(s.col.Queue))
 	for k := range shown {
 		switch {
 		case queueRect(k).has(x, y):
@@ -223,7 +236,7 @@ func (s *planetScreen) drawQueueStack(a *app, sc *ebiten.Image) {
 	if s.col == nil {
 		return
 	}
-	shown, more := queueShown(len(s.col.Queue))
+	shown, more := s.queueShownNow(len(s.col.Queue))
 	for k := range shown {
 		r := queueRect(k)
 		fillRect(sc, r)
@@ -326,7 +339,7 @@ func (s *planetScreen) queueText(frame *ebiten.Image) {
 		vector.FillRect(frame, float32(m.x-w/2-3), float32(m.y-h/2), float32(w+6), float32(h), color.RGBA{0, 0, 0, 170}, false)
 		ui.Print(frame, m.t, smallFace, m.x-w/2, m.y-h/2, textColour)
 	}
-	shown, more := queueShown(len(s.col.Queue))
+	shown, more := s.queueShownNow(len(s.col.Queue))
 	for k := range shown {
 		r := queueRect(k)
 		ui.Print(frame, strconv.Itoa(k+1), smallFace, float64(r.X0+3), float64(r.Y0+1), dim(textColour, 0.8))

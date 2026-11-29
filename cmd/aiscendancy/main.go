@@ -168,6 +168,7 @@ func main() {
 	vsync := sound.Bool("vsync", true, "vertical sync (settings)")
 	winW := sound.Int("window-width", 1280, "window width when windowed (settings)")
 	winH := sound.Int("window-height", 960, "window height when windowed (settings)")
+	recentBuilds := sound.String("recent-builds", "", "the colony screen's recent buildings bar, item names comma separated, most recent first (kept by the game)")
 	originalArt := sound.Bool("original-art", false, "draw the original race portraits, pictures and title instead of the HD ones in hd/ beside the exe (settings)")
 	flag.Parse()
 	named := false
@@ -186,6 +187,7 @@ func main() {
 	a.lastPath = filepath.Join(filepath.Dir(*savePath), lastFile)
 	a.configPath = *config
 	a.autoAttack = *autoAttack
+	a.recent = parseRecent(*recentBuilds)
 	if km, err := loadKeymap(*config); err != nil {
 		log.Fatal(err)
 	} else {
