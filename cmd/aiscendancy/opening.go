@@ -75,9 +75,17 @@ func openSlot(k int) rect {
 	return orig(openSlotX, y, openSlotX+openW, y+openH)
 }
 
-// openingArt is the picture, made by preload.
+// openingArt is the picture, made by preload. hd is the HD backdrop
+// (titlehd.go), nil when it fails to decode: then the picture is drawn
+// whole, as before. With it, panel (the menu's stone frame) and title
+// (the ASCENDANCY lettering, keyed out of the orange) are cut from the
+// picture at load, from the player's own game files, and drawn over it
+// where they always were.
 type openingArt struct {
 	picture *ebiten.Image
+	hd      *ebiten.Image
+	panel   *ebiten.Image
+	title   *ebiten.Image
 }
 
 // loadOpening decodes the picture.
@@ -90,7 +98,13 @@ func loadOpening(as *assets.Assets) (*openingArt, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", openPicture, err)
 	}
-	return &openingArt{picture: ebiten.NewImageFromImage(pic)}, nil
+	art := &openingArt{picture: ebiten.NewImageFromImage(pic)}
+	if hd, err := titleHD(); err == nil {
+		art.hd = ebiten.NewImageFromImage(hd)
+		art.panel = ebiten.NewImageFromImage(openPanel(pic))
+		art.title = ebiten.NewImageFromImage(openTitle(pic))
+	}
+	return art, nil
 }
 
 // openingScreen is the main menu; resume is whether lastPath loads.
@@ -153,9 +167,7 @@ func (s *openingScreen) choose(a *app, k int) error {
 }
 
 func (s *openingScreen) Render(a *app, sc *ebiten.Image) {
-	var op ebiten.DrawImageOptions
-	op.GeoM.Scale(zoom, zoom)
-	sc.DrawImage(a.opening.picture, &op)
+	a.opening.draw(sc)
 	for k := range numOpenLabels {
 		r := openSlot(k)
 		sc.SubImage(image.Rect(r.X0, r.Y0, r.X1, r.Y1)).(*ebiten.Image).Fill(s.tone(k, openFill))

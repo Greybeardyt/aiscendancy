@@ -39,6 +39,7 @@ type fleetScreen struct {
 	// filter target under the cursor (fleetfilter.go).
 	typingName  bool
 	filterHover int
+	actHover    int // the order button under the cursor (fleetnav.go)
 }
 
 func newFleetScreen() *fleetScreen { return &fleetScreen{hover: -1, news: newNewsView()} }
@@ -336,6 +337,7 @@ func (s *fleetScreen) Update(a *app) error {
 	}
 	s.btn = fleetButton(x, y)
 	s.filterHover = filterAt(x, y)
+	s.actHover = fleetActAt(x, y)
 	if pressed {
 		return nil
 	}
@@ -345,6 +347,12 @@ func (s *fleetScreen) Update(a *app) error {
 	s.hover = -1
 	if mapArea.has(x, y) {
 		s.hover = s.row(y)
+	}
+	if s.actHover != actNone {
+		if press {
+			s.pressAct(a, s.actHover)
+		}
+		return nil
 	}
 	if s.filterHover != filterNone {
 		switch {
@@ -488,6 +496,7 @@ func (s *fleetScreen) drawScene(a *app, dst *ebiten.Image, r, i int) {
 // Render paints the chrome, then each row's icon cell (drawScene).
 func (s *fleetScreen) Render(a *app, sc *ebiten.Image) {
 	drawMapChrome(a, sc, len(mapStack))
+	fillRect(sc, fleetActBox())
 	drawNewsBox(sc, newsBox)
 	dst := clipped(sc, mapArea)
 	for r := range fleetRows() {
@@ -567,6 +576,7 @@ func (s *fleetScreen) Text(a *app, frame *ebiten.Image) {
 	}
 	putBox(frame, mapStack[2], "Designs", bigFace, designs)
 	s.drawFilters(a, frame, shown, total)
+	s.drawActs(frame)
 	s.news.text(a, frame)
 }
 
