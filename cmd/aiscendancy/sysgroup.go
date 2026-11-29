@@ -1,6 +1,7 @@
 package main
 
 import (
+	"image/color"
 	"slices"
 
 	"github.com/hajimehoshi/ebiten/v2"
@@ -211,4 +212,80 @@ func (s *systemScreen) pruneGroup() {
 	if s.sel == nil {
 		s.groupPick = false
 	}
+}
+
+// The group's buttons (greybord): with ships selected while the lists
+// are up (a Ctrl/Shift+click, Ctrl+A), Navigate… and Stop sit under the
+// lists, at the news box's top (the news is off while a ship is
+// selected), as the single ship's panel has them: Navigate… opens the
+// pick map for the whole group (N), Stop cancels every selected ship's
+// order and shots (X).
+
+// groupBtnsOn reports the group's buttons shown.
+func (s *systemScreen) groupBtnsOn(a *app) bool {
+	return s.sel != nil && !s.panelOn() && s.box() == boxLists && a.e != nil && slices.Contains(a.e.Ships, s.sel)
+}
+
+// groupStopRect and groupNavRect are the group's Stop and Navigate…
+// buttons, right-aligned as the panel's.
+func groupStopRect() rect {
+	y := newsBox.Y0 + 4*zoom
+	return rect{sysInfo.X1 - 12*zoom - stopW, y, sysInfo.X1 - 12*zoom, y + stopRowH - 4}
+}
+
+func groupNavRect() rect {
+	r := groupStopRect()
+	return rect{r.X0 - stopGap - navW, r.Y0, r.X0 - stopGap, r.Y1}
+}
+
+// groupStopOn reports a selected ship with an order or armed shots.
+func (s *systemScreen) groupStopOn() bool {
+	return slices.ContainsFunc(s.selectedShips(), func(sh *game.Starship) bool {
+		return sh.Order.Kind != game.NoOrder || len(sh.Armed) > 0
+	}) || s.auto
+}
+
+// groupClick is a left press on a group button, reporting it took it.
+func (s *systemScreen) groupClick(a *app, x, y float64) bool {
+	switch {
+	case groupNavRect().has(x, y):
+		a.uiClick()
+		s.fail(s.navigate(a))
+	case groupStopRect().has(x, y):
+		if s.groupStopOn() {
+			a.uiClick()
+			s.aim = false
+			s.fail(s.order(a.e, game.Order{}))
+		}
+	default:
+		return false
+	}
+	return true
+}
+
+// drawGroupButtons paints the group's buttons, the hovered one lit,
+// Stop dimmed with nothing to stop.
+func (s *systemScreen) drawGroupButtons(a *app, frame *ebiten.Image) {
+	x, y := a.mouse()
+	n, st := groupNavRect(), groupStopRect()
+	drawButton(frame, n, navLabel, n.has(x, y))
+	if s.groupStopOn() {
+		drawButton(frame, st, "Stop", st.has(x, y))
+	} else {
+		drawButtonOff(frame, st, "Stop")
+	}
+}
+
+// The ship lists' selection mark: a dark teal tint (premultiplied, so
+// the row's text stays readable) and a thin teal outline, the frame's
+// stone colour, instead of the old near-solid yellow.
+var (
+	selFill = color.RGBA{10, 40, 44, 130}
+	selLine = color.RGBA{96, 172, 164, 255}
+)
+
+// markSelected tints row rr as selected.
+func markSelected(dst *ebiten.Image, rr rect) {
+	fillRectWith(dst, rr, selFill)
+	strokeRect1(dst, float64(rr.X0), float64(rr.Y0), float64(rr.X1-rr.X0), float64(rr.Y1-rr.Y0), selLine)
 }

@@ -96,19 +96,14 @@ func (s *starmapScreen) navClick(a *app, star int) error {
 			ships = append([]*game.Starship{n.ship}, ships...)
 		}
 	}
-	o := game.Order{Kind: game.GoToSystem, Star: star}
-	var firstErr error
+	// Several ships standing together go as a convoy (game.Convoy): the
+	// same path, regrouping at every stop, at the slowest one's pace.
+	okN, firstErr := a.e.Convoy(ships, star)
 	var last *game.Starship
-	okN := 0
 	for _, sh := range ships {
-		if err := a.e.Order(sh, o); err != nil {
-			if firstErr == nil {
-				firstErr = err
-			}
-			continue
+		if sh.Order.Kind == game.GoToSystem && sh.Order.Star == star {
+			last = sh
 		}
-		okN++
-		last = sh
 	}
 	if okN == 0 {
 		if firstErr != nil {
@@ -116,8 +111,13 @@ func (s *starmapScreen) navClick(a *app, star int) error {
 		}
 	} else {
 		a.uiOK()
-		if firstErr != nil {
+		switch {
+		case firstErr != nil:
 			a.toastFor(firstErr.Error(), true)
+		case okN > 1 && last != nil && last.Convoy != 0:
+			a.toastFor(fmt.Sprintf("%d ships sent to %s as a convoy", okN, a.e.StarLabel(star)), false)
+		case okN > 1:
+			a.toastFor(fmt.Sprintf("%d ships sent to %s", okN, a.e.StarLabel(star)), false)
 		}
 	}
 	err := firstErr
@@ -156,7 +156,11 @@ func (n *navPick) line(e *game.Empire) (string, bool) {
 // hovered star's route on its bottom.
 func (s *starmapScreen) navText(a *app, frame *ebiten.Image) {
 	n := s.nav
-	ui.Print(frame, fmt.Sprintf("Navigate %s: click a system (Esc: cancel)", n.ship.Name), bigFace,
+	who := n.ship.Name
+	if k := len(navShips(a)); k > 1 {
+		who = fmt.Sprintf("%d ships", k)
+	}
+	ui.Print(frame, fmt.Sprintf("Navigate %s: click a system (Esc: cancel)", who), bigFace,
 		float64(mapArea.X0+padX), float64(mapArea.Y0+padY), yellow)
 	if s.hover < 0 || n.star != s.hover {
 		return
@@ -182,6 +186,9 @@ func navOrder(e *game.Empire, sh *game.Starship) string {
 	if err != nil {
 		return fmt.Sprintf("-> %s (no route)", e.StarLabel(o.Star))
 	}
+	if m := e.ConvoyOf(sh); len(m) > 1 {
+		return fmt.Sprintf("-> %s (%d lane%s, convoy of %d)", e.StarLabel(o.Star), len(r), plural(len(r)), len(m))
+	}
 	return fmt.Sprintf("-> %s (%d lane%s)", e.StarLabel(o.Star), len(r), plural(len(r)))
 }
 
@@ -203,10 +210,35 @@ func (s *systemScreen) navigate(a *app) error {
 	if s.sel == nil {
 		return nil
 	}
-	if err := a.e.CanNavigate(s.sel); err != nil {
+	first := s.sel
+	err := a.e.CanNavigate(first)
+	for _, sh := range s.selectedShips() { // a group: the first that can go
+		if err == nil {
+			break
+		}
+		if a.e.CanNavigate(sh) == nil {
+			first, err = sh, nil
+		}
+	}
+	if err != nil {
 		return err
 	}
 	s.aim, s.move = false, moveMode{}
-	a.push(newNavMap(s.sel))
+	a.push(newNavMap(first))
+	return nil
+}
+
+// navShips is the ships a pick map under the top would send: the
+// system screen's or the fleet list's selection under it.
+func navShips(a *app) []*game.Starship {
+	if len(a.stack) < 2 {
+		return nil
+	}
+	switch under := a.stack[len(a.stack)-2].(type) {
+	case *systemScreen:
+		return under.selectedShips()
+	case *fleetScreen:
+		return under.selectedShips()
+	}
 	return nil
 }

@@ -847,6 +847,7 @@ func (s *systemScreen) Update(a *app) error {
 		case s.planetOn() && sysInfo.has(x, y):
 			s.fail(s.planetClick(a, x, y))
 		case s.fsel != nil && sysInfo.has(x, y): // read-only
+		case s.groupBtnsOn(a) && s.groupClick(a, x, y): // the group's Navigate…, Stop
 		case s.listsOn() && sysInfo.has(x, y):
 			s.aim = false
 			s.listClick(a, x, y)
@@ -1864,6 +1865,9 @@ func (s *systemScreen) Text(a *app, frame *ebiten.Image) {
 		if n := len(s.selectedShips()); n > 0 {
 			hintText(frame, fmt.Sprintf("%d selected: click a destination", n))
 		}
+	}
+	if s.groupBtnsOn(a) {
+		s.drawGroupButtons(a, frame)
 	}
 	if s.box() == boxLists {
 		s.listsText(a.e, frame)

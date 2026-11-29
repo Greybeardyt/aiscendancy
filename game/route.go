@@ -129,7 +129,13 @@ func (e *Empire) steer(s *Starship) (o, hop Order, swapped bool, lost *Event) {
 		s.Order = Order{}
 		return o, Order{}, false, nil
 	}
-	r, err := e.Route(s, o.Star)
+	mates, wait := e.convoyAt(s)
+	if wait {
+		hop = Order{} // a mate is not here yet: s holds (unsteer puts o back)
+		s.Order = hop
+		return o, hop, true, nil
+	}
+	r, err := e.Route(convoyPace(s, mates), o.Star)
 	if err != nil {
 		s.Order = Order{}
 		return o, Order{}, false, &Event{Kind: NoRoute, Item: NoItem, Tech: NoTech, Star: s.Star, Planet: -1, Other: -1,

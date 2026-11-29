@@ -609,6 +609,9 @@ func (e *Empire) endDay(seed uint64, rounds []int, es []*Empire) []Event {
 			if routed {
 				unsteer(s, nav, hop, star)
 			}
+			if s.Convoy != 0 && s.Star != star {
+				s.ConvoyLeg++ // a lane crossed: one more stop on the convoy's way
+			}
 			// A route's stop on the way is no news: only its last.
 			if x, ok := e.arrival(s, inLane, star, orbit, arrived); ok && s.Order.Kind != GoToSystem {
 				fresh = append(fresh, x)
@@ -684,7 +687,7 @@ func (e *Empire) Order(s *Starship, o Order) error {
 			return err
 		}
 	}
-	s.Order = o
+	s.Order, s.Convoy, s.ConvoyLeg = o, 0, 0 // any new order leaves a convoy
 	if e.journal != nil {
 		e.recordOrder(s, o)
 	}

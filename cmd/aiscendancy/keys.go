@@ -91,7 +91,7 @@ func keyTableFor(km keymap) []keySection {
 			{"ship: click nothing", "ship selected: height step; click: go"},
 			{"right click", "end the step or aim, deselect"},
 			{k(bindCancelOrder), "cancel the order (the panel's Stop)"},
-			{k(bindNavigate), "navigate: any system (the panel's Navigate…)"},
+			{k(bindNavigate), "navigate: any system; a group: as a convoy"},
 			{k(bindAuto), "auto: every ordered ship"},
 			{k(bindFire) + " / " + k(bindAutoAttack), "fire at the hovered / auto-attack"},
 			{"click a weapon tile", "aim, then click the target"},

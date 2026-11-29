@@ -468,7 +468,7 @@ func (s *fleetScreen) Render(a *app, sc *ebiten.Image) {
 		}
 		if b := build(a.e, i); b == nil && s.isSelected(a.e.Ships[i]) {
 			y0 := fleetRowY0(r)
-			fillRectWith(dst, rect{mapArea.X0, int(y0), mapArea.X1, int(y0 + fleetRowH)}, color.RGBA{255, 220, 0, 40})
+			markSelected(dst, rect{mapArea.X0, int(y0), mapArea.X1, int(y0 + fleetRowH)})
 		}
 		s.drawScene(a, dst, r, i)
 	}

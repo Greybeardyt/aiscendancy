@@ -54,7 +54,7 @@ func TestAutoAttackFinishDay(t *testing.T) {
 	a.finishDay(d)
 }
 
-// Ctrl+A selects every player ship out of orbit; the bindings ignore
+// Ctrl+A selects every player ship here; the bindings ignore
 // their key while Ctrl is held (A is the galaxy map).
 func TestSelectAllAndCtrl(t *testing.T) {
 	a, v, gun := roundApp(t)
@@ -96,5 +96,59 @@ func TestGroupFire(t *testing.T) {
 	}
 	if len(gun.Armed) == 0 || len(second.Armed) == 0 {
 		t.Errorf("armed: gun %d, second %d", len(gun.Armed), len(second.Armed))
+	}
+}
+
+// With a group picked in the lists, the group's Navigate… opens the pick
+// map; a star picked there sends every ship as one convoy; the group's
+// Stop then cancels them all.
+func TestGroupNavigateButton(t *testing.T) {
+	a, v, home := roundApp(t)
+	gun := a.e.Spawn(game.FixtureColonyShip, home.Star, a.e.Colonies[0].PlanetIdx) // lane drives
+	second := a.e.Spawn(game.FixtureColonyShip, home.Star, a.e.Colonies[0].PlanetIdx)
+	nextTo(gun, home)
+	nextTo(second, gun)
+	v.rebuild()
+	v.setOnly(gun, true)
+	v.group = []*game.Starship{second}
+	if !v.groupBtnsOn(a) {
+		t.Fatal("the group's buttons are off")
+	}
+	r := groupNavRect()
+	if !v.groupClick(a, float64(r.X0+2), float64(r.Y0+2)) {
+		t.Fatal("Navigate… not taken")
+	}
+	m, ok := a.top().(*starmapScreen)
+	if !ok || m.nav == nil || len(navShips(a)) != 2 {
+		t.Fatalf("top %T, ships %d", a.top(), len(navShips(a)))
+	}
+	dest := -1
+	for st := range a.cl.Stars {
+		if st != gun.Star {
+			if _, err := a.e.Route(gun, st); err == nil {
+				if _, err := a.e.Route(second, st); err == nil {
+					dest = st
+					break
+				}
+			}
+		}
+	}
+	if dest < 0 {
+		t.Skip("fixture: no star both can reach")
+	}
+	if err := m.navClick(a, dest); err != nil {
+		t.Fatal(err)
+	}
+	if gun.Order.Kind != game.GoToSystem || second.Order.Kind != game.GoToSystem || gun.Convoy == 0 || gun.Convoy != second.Convoy {
+		t.Fatalf("orders %+v %+v, convoys %d %d", gun.Order, second.Order, gun.Convoy, second.Convoy)
+	}
+	v.setOnly(gun, true)
+	v.group = []*game.Starship{second}
+	s := groupStopRect()
+	if !v.groupStopOn() || !v.groupClick(a, float64(s.X0+2), float64(s.Y0+2)) {
+		t.Fatal("Stop not taken")
+	}
+	if gun.Order.Kind != game.NoOrder || second.Order.Kind != game.NoOrder || gun.Convoy != 0 {
+		t.Errorf("after Stop: %+v %+v convoy %d", gun.Order, second.Order, gun.Convoy)
 	}
 }

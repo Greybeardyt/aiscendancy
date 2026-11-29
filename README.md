@@ -78,20 +78,23 @@ F1 or **?** still shows the full key help, which follows the current bindings.
 
 ### Fleets and movement
 
-You can select several of your ships at once, in the fleet list or the system's ships tab, using ordinary Windows list behaviour: a plain click selects one ship, Ctrl+click toggles, Shift+click selects a range. The list stays open while you add to the group. A destination then orders every selected ship; each one finds its own path. Enter or a double-click still opens a single ship. **N** (Navigate) sends the whole group to one system. **X** cancels the group's orders and disarms their shots.
+You can select several of your ships at once, in the fleet list or the system's ships tab, using ordinary Windows list behaviour: a plain click selects one ship, Ctrl+click toggles, Shift+click selects a range. The list stays open while you add to the group. A destination then orders every selected ship; each one finds its own path. Enter or a double-click still opens a single ship. **N** (Navigate), or the Navigate… button under the ships list, sends the whole group to one system, as a convoy when they start together (see below). **X** cancels the group's orders and disarms their shots.
 
 **Ctrl+1–9** saves the current selection as a session group (from the fleet list or the system view). **1–9** recalls it, dropping ships that have been destroyed or scrapped. Press the same number again quickly to jump to the first living ship in that group.
 
-### Combat: auto-attack and group orders
+### Combat and fleets: auto-attack, group orders and convoys
 
 Fights no longer need a click for every gun.
 
 - **Auto-attack** (on by default). Each round your ships at the fight fire every gun they can at enemy ships in range, using as many weapons as their generators and energy allow. Each gun goes for the enemy with the least hull left after the shots already aimed at it. So the fleet finishes off damaged ships and spreads the extra shots, instead of piling everything onto one wreck. With no ship in range, a gun fires at a hostile planet it can reach. Auto-attack never moves a ship. A ship you have ordered to move keeps a generator and the energy it needs for the move. Shots you arm by hand are kept, and auto-attack only fills the guns you left free. Ending the day with auto-attack on fights out the remaining rounds automatically, without the "combat waits" warning. Toggle it with **K** (rebindable in Settings → Controls) or with the **Auto-attack: ON/OFF** button under the combat banner. The setting is saved as `auto-attack` in `aiscendancy.json`.
-- **Select all ships**: **Ctrl+A**, or the **Select all ships** button in combat, selects every one of your ships in the system that is not in orbit.
+- **Select all ships**: **Ctrl+A**, or the **Select all ships** button in combat, selects every one of your ships in the system, including ships in orbit (they can be moved or sent elsewhere, but ships in orbit do not fire).
 - **Ctrl+click a ship in the 3D view** to add it to the selection or drop it, the same as Ctrl+click in the ships list.
 - **Group orders**: with several ships selected, a destination still sends them all. Now **F** at a hovered enemy, or a **click on an enemy ship**, also makes every selected ship fire all the guns that can reach it, each ship using its own weapons and range.
 
-None of this changes the combat rules. The other bindings ignore their key while Ctrl is held, so Ctrl+A no longer opens the galaxy map.
+- **Navigate a group as a convoy.** With several ships selected, the ships list now shows **Navigate…** and **Stop** buttons under it, like the single-ship panel. **N** does the same. Navigate… opens the starmap pick ("Navigate 4 ships: click a system"). Pick a star and every selected ship gets the auto-routed, multi-jump trip there. Ships that start in the same system fly as a **convoy**: they all take the slowest ship's route and regroup at every stop, so faster ships wait for slower ones and the group arrives at the slowest ship's pace. A ship's order line shows "convoy of N". Any new order for a ship takes it out of the convoy; the rest carry on. Stop cancels every selected ship's order and shots. This works from the fleet list's multi-select too.
+- The ships list and fleet list mark selected rows with a dark teal tint and a thin outline, instead of the old harsh yellow.
+
+None of this changes the combat rules. Convoys are the one movement addition: they only hold faster ships back at stops, and never move a ship faster than its own drive. The other bindings ignore their key while Ctrl is held, so Ctrl+A no longer opens the galaxy map.
 
 ### Research
 

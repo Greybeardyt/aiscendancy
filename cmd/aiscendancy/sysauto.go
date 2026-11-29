@@ -19,8 +19,8 @@ import (
 //     are kept; the guns left are filled. Saved as "auto-attack" in the
 //     config file.
 //   - Select all (Ctrl+A, or the banner's button): every player ship
-//     here out of orbit joins the selection, so a destination or a fire
-//     order goes to all of them.
+//     here joins the selection, so a destination, Navigate… or a fire
+//     order goes to all of them (a ship in orbit does not fire).
 //   - Ctrl+click on a ship in the 3D view adds it to the selection or
 //     drops it, as in the ships list.
 //   - With two or more ships selected, F at the hovered hostile, or a
@@ -89,13 +89,14 @@ func (s *systemScreen) drawCombatButtons(a *app, frame *ebiten.Image) {
 	drawButton(frame, bs[1], selectAllLabel, bs[1].has(x, y))
 }
 
-// selectAll selects every player ship here out of orbit and the lanes
-// (the lists stay up, as after a Ctrl+click); none: a note.
+// selectAll selects every player ship here out of the lanes, in orbit
+// too (they can be sent anywhere; in orbit they do not fire), the lists
+// staying up as after a Ctrl+click; none: a note.
 func (s *systemScreen) selectAll(a *app) {
 	var ships []*game.Starship
 	for i := range s.bodies {
 		b := &s.bodies[i]
-		if !orbitHidden(b) && s.selectable(b) && !slices.Contains(ships, b.ship) {
+		if s.selectable(b) && !slices.Contains(ships, b.ship) {
 			ships = append(ships, b.ship)
 		}
 	}

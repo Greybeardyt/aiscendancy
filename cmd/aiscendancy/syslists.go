@@ -443,8 +443,7 @@ func (s *systemScreen) drawLists(a *app, sc *ebiten.Image) {
 			drawMini(dst, a.spr(bank, frame), projIconRect(rr))
 		}
 		if b.kind == shipBody && s.isSelected(b.ship) {
-			fillRectWith(dst, rr, color.RGBA{255, 220, 0, 48})
-			strokeRect(dst, rr, yellow)
+			markSelected(dst, rr)
 		}
 		if b == s.hover {
 			strokeRect(dst, rr, hoverColor)

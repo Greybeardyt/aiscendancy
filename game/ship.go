@@ -769,6 +769,12 @@ type Starship struct {
 	// land), ships' and planets' alike. Each stays ≤ MaxHull − Hull: every
 	// heal calls healed.
 	Dealt []int `json:",omitempty"`
+	// Convoy is the GoToSystem group s flies in (Empire.Convoy), 0 none:
+	// its ships regroup at every star on the way (convoy.go).
+	Convoy int `json:",omitempty"`
+	// ConvoyLeg is the stars s reached on its convoy's way (each lane
+	// crossed); a mate ahead waits for the ones behind.
+	ConvoyLeg int `json:",omitempty"`
 	// Shields is the owner's switch (on at Spawn): while on, ShieldDraw
 	// is already off Power (the reservation, SetShields and Refill).
 	Shields bool
