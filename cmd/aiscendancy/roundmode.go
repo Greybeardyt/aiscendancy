@@ -114,6 +114,9 @@ func (s *systemScreen) roundsDone(a *app) bool {
 func (a *app) stepRound(v *systemScreen) {
 	v.snapRings()
 	cast, watch := v.replayCast(), v.laneWatch()
+	if a.autoAttack {
+		bot.AutoFire(a.g, a.e, v.star) // the guns left unarmed by hand
+	}
 	_, reps, lg, err := bot.Step(a.g, a.bots, v.star)
 	if err != nil {
 		a.toastFor(err.Error(), true)
@@ -138,8 +141,14 @@ func (a *app) finishDay(t dayRun) []game.Event {
 	d := t.run
 	var rounds []game.RoundLog
 	var uses [][]*game.SpecialUse
-	for _, _, ok := d.Star(); ok; _, _, ok = d.Star() {
-		_, reps, lg := d.Round(false)
+	for st, _, ok := d.Star(); ok; st, _, ok = d.Star() {
+		// Auto-attack: the player fights every round left (Round manual,
+		// its guns armed by AutoFire); else it passes past round 0.
+		manual := a.autoAttack && a.e != nil && a.g.Engaged(a.e, st)
+		if manual {
+			bot.AutoFire(a.g, a.e, st)
+		}
+		_, reps, lg := d.Round(manual)
 		rounds, uses = append(rounds, lg), append(uses, specialUses(reps))
 	}
 	v := a.topSystem()

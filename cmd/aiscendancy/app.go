@@ -101,6 +101,7 @@ type app struct {
 	savePath   string // where F5 saves and F9 loads
 	lastPath   string // saveLast's file, the opening's Resume; "" none (tests)
 	configPath string // where the settings' Done writes, "" nowhere (tests)
+	autoAttack bool   // combat auto-attack (autofire.go), "auto-attack" in the config
 	bind       keymap // current hotkeys; bindSet false means defaults
 	bindSet    bool
 	set        settings        // sound and video settings in force (settings.go)

@@ -158,6 +158,7 @@ func main() {
 	sfxVolume := sound.Float64("sfx", 0.6, "sound effects volume, 0..1 (0: none)")
 	voiceVol := sound.Float64("voice", 0.6, "introduction voice-over volume, 0..1")
 	introVO := sound.Bool("intro-voiceover", true, "play the introduction voice-over when voiceover/intro_vo.ogg is beside the exe")
+	autoAttack := sound.Bool("auto-attack", true, "combat auto-attack: every round the player's ships fire every gun they can at the hostiles in range (K or the combat banner toggles it)")
 	wide := sound.Bool("widescreen", false, "16:9 logical canvas (settings Video tab)")
 	scaleName := sound.String("scale", "fit", "how the canvas fits the window: fit, integer or stretch (settings)")
 	filterName := sound.String("filter", "nearest", "blit filter: nearest or linear (settings)")
@@ -180,6 +181,7 @@ func main() {
 	a.savePath, a.reveal = *savePath, *reveal
 	a.lastPath = filepath.Join(filepath.Dir(*savePath), lastFile)
 	a.configPath = *config
+	a.autoAttack = *autoAttack
 	if km, err := loadKeymap(*config); err != nil {
 		log.Fatal(err)
 	} else {

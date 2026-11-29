@@ -58,7 +58,7 @@ func ctrlRows() []ctrlRow {
 		{id: bindSettings}, {id: bindMusic}, {id: bindQuickSave}, {id: bindQuickLoad},
 		{id: bindFullscreen}, {id: bindScreenshot},
 		{head: "System and map"},
-		{id: bindNavigate}, {id: bindCancelOrder}, {id: bindAuto}, {id: bindFire},
+		{id: bindNavigate}, {id: bindCancelOrder}, {id: bindAuto}, {id: bindFire}, {id: bindAutoAttack},
 		{id: bindShields}, {id: bindGrid}, {id: bindElevation}, {id: bindResetCam}, {id: bindLanes},
 		{head: "Research"},
 		{id: bindQueue}, {id: bindQueueLeft}, {id: bindQueueRight}, {id: bindTreeTable}, {id: bindResCurrent},

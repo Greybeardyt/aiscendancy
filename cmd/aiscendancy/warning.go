@@ -25,7 +25,7 @@ type dayWarning struct {
 // askDay runs then (a day's end), unless the warning applies: then it
 // comes up holding then.
 func (a *app) askDay(then func()) {
-	if st := a.restless(); len(st) > 0 {
+	if st := a.restless(); len(st) > 0 && !a.autoAttack {
 		a.warn = &dayWarning{stars: st, then: then}
 		return
 	}

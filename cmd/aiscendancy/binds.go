@@ -60,6 +60,7 @@ const (
 	bindQueueRight
 	bindTreeTable
 	bindResCurrent
+	bindAutoAttack
 	numBinds
 )
 
@@ -107,6 +108,7 @@ var bindMeta = [numBinds]bindInfo{
 	bindQueueRight:  {"queue-right", "Queue: later", ctxResearch},
 	bindTreeTable:   {"tree-table", "Research table / tree", ctxResearch},
 	bindResCurrent:  {"research-current", "Select current topic", ctxResearch},
+	bindAutoAttack:  {"auto-attack", "Auto-attack on / off", ctxSystem},
 }
 
 type keymap [numBinds]ebiten.Key
@@ -143,6 +145,7 @@ func defaultKeymap() keymap {
 		bindQueueRight:  ebiten.KeyRightBracket,
 		bindTreeTable:   ebiten.KeyT,
 		bindResCurrent:  ebiten.KeyB,
+		bindAutoAttack:  ebiten.KeyK,
 	}
 }
 
@@ -155,7 +158,10 @@ func (a *app) keymap() keymap {
 
 func (a *app) keyOf(id bindID) ebiten.Key { return a.keymap()[id] }
 
-func (a *app) bindDown(id bindID) bool { return keyJustPressed(a.keyOf(id)) }
+// bindDown is id's key just pressed, never while Ctrl is held: the
+// bindings are plain keys, and Ctrl+A (select all), Ctrl+1..9 and
+// Ctrl+click are the modifier's.
+func (a *app) bindDown(id bindID) bool { return keyJustPressed(a.keyOf(id)) && !ctrlDown() }
 
 func (a *app) bindHeld(id bindID) bool { return keyPressed(a.keyOf(id)) }
 

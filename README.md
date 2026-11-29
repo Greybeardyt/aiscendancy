@@ -82,6 +82,17 @@ You can select several of your ships at once, in the fleet list or the system's 
 
 **Ctrl+1–9** saves the current selection as a session group (from the fleet list or the system view). **1–9** recalls it, dropping ships that have been destroyed or scrapped. Press the same number again quickly to jump to the first living ship in that group.
 
+### Combat: auto-attack and group orders
+
+Fights no longer need a click for every gun.
+
+- **Auto-attack** (on by default). Each round your ships at the fight fire every gun they can at enemy ships in range, using as many weapons as their generators and energy allow. Each gun goes for the enemy with the least hull left after the shots already aimed at it. So the fleet finishes off damaged ships and spreads the extra shots, instead of piling everything onto one wreck. With no ship in range, a gun fires at a hostile planet it can reach. Auto-attack never moves a ship. A ship you have ordered to move keeps a generator and the energy it needs for the move. Shots you arm by hand are kept, and auto-attack only fills the guns you left free. Ending the day with auto-attack on fights out the remaining rounds automatically, without the "combat waits" warning. Toggle it with **K** (rebindable in Settings → Controls) or with the **Auto-attack: ON/OFF** button under the combat banner. The setting is saved as `auto-attack` in `aiscendancy.json`.
+- **Select all ships**: **Ctrl+A**, or the **Select all ships** button in combat, selects every one of your ships in the system that is not in orbit.
+- **Ctrl+click a ship in the 3D view** to add it to the selection or drop it, the same as Ctrl+click in the ships list.
+- **Group orders**: with several ships selected, a destination still sends them all. Now **F** at a hovered enemy, or a **click on an enemy ship**, also makes every selected ship fire all the guns that can reach it, each ship using its own weapons and range.
+
+None of this changes the combat rules. The other bindings ignore their key while Ctrl is held, so Ctrl+A no longer opens the galaxy map.
+
 ### Research
 
 The research tree now shows **every** technology: known, available, the current topic, and locked ones. Locked techs are dimmed and labelled, with their cost and prerequisites in the right-hand box, so you can plan ahead.

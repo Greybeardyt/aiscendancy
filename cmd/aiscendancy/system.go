@@ -815,13 +815,21 @@ func (s *systemScreen) Update(a *app) error {
 	if a.bindDown(bindAuto) {
 		s.handMove(a, s.startAuto)
 	}
+	if a.bindDown(bindAutoAttack) {
+		a.toggleAutoAttack()
+	}
+	if ctrlDown() && keyJustPressed(ebiten.KeyA) {
+		s.selectAll(a)
+	}
 	if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonRight) {
 		s.rightClick()
 	}
 	s.moveTrack(x, y)
 	s.ghostAt(x, y)
 	switch {
+	case click && s.inCombat(a) && s.bannerClick(a, x, y): // auto-attack, select all
 	case click && s.skipReplay(a): // a click in the view only skips the replay
+	case click && ctrlDown() && s.ctrlPick(a, x, y): // add or drop a ship (sysauto.go)
 	case s.aim && click:
 		s.fail(s.aimClick(a, s.hover))
 	case click:
@@ -861,6 +869,9 @@ func (s *systemScreen) fire(a *app) error {
 		return errors.New("hover the ship to fire at")
 	}
 	t := s.hover.ship
+	if len(s.selectedShips()) > 1 {
+		return s.groupFire(a, t)
+	}
 	part, err := s.sel.ReadyWeapon(a.cl, t)
 	if err != nil {
 		return err
@@ -1500,6 +1511,8 @@ func (s *systemScreen) click(a *app, x, y float64) {
 		}
 		s.fail(s.order(a.e, game.Order{Kind: game.GoToPoint, Pos: s.move.pt}))
 		s.move = moveMode{}
+	case len(s.selectedShips()) > 1 && s.hostile(b): // the group fires at it
+		s.fail(s.groupFire(a, b.ship))
 	case s.sel != nil && b == nil:
 		s.plant(x, y)
 	default:
@@ -1877,6 +1890,7 @@ func (s *systemScreen) combatText(a *app, frame *ebiten.Image) {
 	x, y := float64(sysArea.X0+padX), float64(sysArea.Y0+padY)
 	ui.Print(frame, fmt.Sprintf("Combat – round %d", a.g.RoundsAt(s.star)+1), bigFace, x, y, yellow)
 	ui.Print(frame, combatHelp, smallFace, x, y+bigFace.Size*1.25, footColour)
+	s.drawCombatButtons(a, frame)
 }
 
 // hoverLine is the view's bottom line: the move target's (where a click
