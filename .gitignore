@@ -49,3 +49,6 @@ docs/third-party/
 # Secrets and local env.
 .env
 *.pem
+
+# The app icon (an original greybord image, not the 1995 game's art).
+!cmd/aiscendancy/icon/*.png

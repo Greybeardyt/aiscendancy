@@ -1,0 +1,28 @@
+{
+  "RT_GROUP_ICON": {
+    "APP": {
+      "0000": "../icon/aiscendancy.ico"
+    }
+  },
+  "RT_VERSION": {
+    "#1": {
+      "0000": {
+        "fixed": {
+          "file_version": "1.0.0.0",
+          "product_version": "1.0.0.0"
+        },
+        "info": {
+          "0409": {
+            "CompanyName": "greybord",
+            "FileDescription": "AIscendancy",
+            "InternalName": "aiscendancy",
+            "LegalCopyright": "MIT: Mathieu CUNY (rewk/aiscendancy) and greybord",
+            "OriginalFilename": "aiscendancy.exe",
+            "ProductName": "AIscendancy",
+            "ProductVersion": "1.0.0"
+          }
+        }
+      }
+    }
+  }
+}

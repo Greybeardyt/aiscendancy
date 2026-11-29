@@ -109,6 +109,10 @@ Right click or Shift with the key steps backwards. The filters combine, and "sho
 
 Each ship's status line is coloured: **idle** is yellow, and an idle ship out of the lanes in a system where you can see a ship at war with you reads **combat** in red-orange. That uses the same hostile-ship check as combat itself, and the Combat filter matches exactly those ships. Ships with orders keep their order text.
 
+### App icon
+
+The game has its own icon: a stone alien head in a teal stone frame, an original image made for this fork (not the 1995 game's art). It shows on the .exe, the window's title bar and the taskbar, the Start menu and Desktop shortcuts, and the installer. The sources are in `cmd/aiscendancy/icon/`. The exe's icon and version info come from `cmd/aiscendancy/winres/winres.json`, built into the committed `rsrc_windows_*.syso` files with `go-winres make --arch amd64,386` (run in `cmd/aiscendancy`). A plain `go build` picks them up, so only rerun it if the icon changes.
+
 ### Research
 
 The research tree now shows **every** technology: known, available, the current topic, and locked ones. Locked techs are dimmed and labelled, with their cost and prerequisites in the right-hand box, so you can plan ahead.

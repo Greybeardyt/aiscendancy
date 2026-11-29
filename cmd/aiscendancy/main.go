@@ -253,7 +253,11 @@ func main() {
 	ebiten.SetWindowResizingMode(ebiten.WindowResizingModeEnabled)
 	ebiten.SetWindowTitle("AIscendancy")
 	ebiten.SetFullscreen(a.set.fullscreen)
-	if icon := windowIcon(as); icon != nil {
+	// The app icon (appicon.go); the game's sun (windowIcon) only if the
+	// embedded PNGs failed to decode.
+	if icon := appIcons(); len(icon) > 0 {
+		ebiten.SetWindowIcon(icon)
+	} else if icon := windowIcon(as); icon != nil {
 		ebiten.SetWindowIcon(icon)
 	}
 	if err := ebiten.RunGame(a); err != nil {
