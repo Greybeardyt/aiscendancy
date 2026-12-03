@@ -26,6 +26,8 @@ const (
 	yardPadX    = 10
 	yardPadBot  = 8
 	yardMaxRows = 6
+	yardAllW    = 88
+	yardAllHit  = -2 // yardAt: the Build all button, not a row
 )
 
 // yardRow is one line: a ship in progress (pj), a free yard, or the yard
@@ -68,6 +70,26 @@ func yardRowRect(b rect, k int) rect {
 	return rect{b.X0 + 4, y0, b.X1 - 4, y0 + yardRowH}
 }
 
+// yardAllRect is the Build all button on b's title row, right-aligned,
+// so the box grows no taller (it already kisses the globe at 4:3).
+func yardAllRect(b rect) rect {
+	x1 := b.X1 - 6
+	y0 := b.Y0 + 5
+	return rect{x1 - yardAllW, y0, x1, y0 + yardTitleH - 8}
+}
+
+// yardAllErr is why Build all cannot start a ship now, nil when at least
+// one free yard can take one (the same refusal as a free row).
+func yardAllErr(e *game.Empire, c *game.Colony) error {
+	if c == nil || c.FreeYards() == 0 {
+		if c != nil && c.Running() && c.Project.Item != game.Ship {
+			return fmt.Errorf("the main project builds %s first", projectName(c.Project))
+		}
+		return errors.New("no free yard")
+	}
+	return yardFreeErr(e, c)
+}
+
 // yardAt is the row under (x,y), −1 none; inBox: inside the box at all.
 func (s *planetScreen) yardAt(x, y float64) (k int, inBox bool) {
 	rows := yardRows(s.col)
@@ -77,6 +99,9 @@ func (s *planetScreen) yardAt(x, y float64) (k int, inBox bool) {
 	b := yardBox(len(rows))
 	if !b.has(x, y) {
 		return -1, false
+	}
+	if yardAllRect(b).has(x, y) {
+		return yardAllHit, true
 	}
 	for k := range rows {
 		if yardRowRect(b, k).has(x, y) {
@@ -130,6 +155,13 @@ func (s *planetScreen) drawYards(a *app, sc *ebiten.Image) {
 	if s.yardOn >= 0 && s.yardOn < len(rows) {
 		fillRectWith(sc, yardRowRect(b, s.yardOn), color.RGBA{30, 80, 90, 200})
 	}
+	all := yardAllRect(b)
+	if s.yardOn == yardAllHit {
+		fillRectWith(sc, all, recentArmedWash)
+		strokeRect(sc, all, recentArmedColour)
+	} else {
+		strokeRect(sc, all, color.RGBA{70, 140, 150, 180})
+	}
 }
 
 // yardText writes the box's title and rows.
@@ -142,8 +174,19 @@ func (s *planetScreen) yardText(a *app, frame *ebiten.Image) {
 	b := yardBox(len(rows))
 	x := float64(b.X0 + yardPadX)
 	w := float64(b.X1-b.X0) - 2*yardPadX
+	all := yardAllRect(b)
 	title := fmt.Sprintf("SHIPYARDS  %d of %d building", len(c.ShipProjects()), c.Shipyards())
-	ui.Print(frame, fitWidth(title, w, smallFace), smallFace, x, float64(b.Y0+8), footColour)
+	tw := float64(all.X0-b.X0-yardPadX) - 8
+	ui.Print(frame, fitWidth(title, tw, smallFace), smallFace, x, float64(b.Y0+8), footColour)
+	allCol := color.RGBA{120, 220, 140, 255}
+	switch {
+	case yardAllErr(a.e, c) != nil:
+		allCol = dim(textColour, 0.55)
+	case s.yardOn == yardAllHit:
+		allCol = recentArmedColour
+	}
+	label := "Build all"
+	ui.Print(frame, label, smallFace, float64(all.X0+all.X1)/2-ui.Width(label, smallFace)/2, float64(all.Y0+2), allCol)
 	freeErr := yardFreeErr(a.e, c)
 	for k, r := range rows {
 		rr := yardRowRect(b, k)
@@ -192,6 +235,27 @@ func (s *planetScreen) yardLine(a *app, k int) string {
 		return fmt.Sprintf("the main project builds %s: this yard takes ships once it is done", projectName(r.busy))
 	}
 	return ""
+}
+
+// yardAllLine is the status line over the Build all button.
+func (s *planetScreen) yardAllLine(a *app) string {
+	if err := yardAllErr(a.e, s.col); err != nil {
+		return "Build all - " + err.Error()
+	}
+	n := s.col.FreeYards()
+	if n == 1 {
+		return "Build all: click to design a ship and start it in the free yard"
+	}
+	return fmt.Sprintf("Build all: click to design a ship and start it in all %d free yards", n)
+}
+
+// clickYardAll opens the designer so Build fills every free yard.
+func (s *planetScreen) clickYardAll(a *app) (screen, error) {
+	if err := yardAllErr(a.e, s.col); err != nil {
+		return nil, err
+	}
+	a.uiClick()
+	return newDesignScreenForAll(s.col, freshTemplate()), nil
 }
 
 // clickYard acts on row k: a ship asks to cancel, a free yard opens the

@@ -402,7 +402,7 @@ func (s *fleetScreen) cancel() bool {
 // nameInput reads the name box's keys this frame.
 func (s *fleetScreen) nameInput(a *app) {
 	enter := inpututil.IsKeyJustPressed(ebiten.KeyEnter) || inpututil.IsKeyJustPressed(ebiten.KeyNumpadEnter)
-	bs := inpututil.IsKeyJustPressed(ebiten.KeyBackspace) || inpututil.KeyPressDuration(ebiten.KeyBackspace) > 20 && inpututil.KeyPressDuration(ebiten.KeyBackspace)%3 == 0
+	bs := keyRepeating(ebiten.KeyBackspace)
 	if s.typeName(a, ebiten.AppendInputChars(nil), bs, enter) {
 		s.off = 0
 		shown := s.viewShips(a)

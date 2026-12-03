@@ -146,3 +146,31 @@ func (c *Colony) yardsDay(ind int, blockaded bool) (ev []Event, launching bool) 
 	}
 	return ev, launching
 }
+
+// BuildShipsAll starts d at every free yard on c: the main slot if it is
+// idle, plus every idle extra yard. Busy yards are left alone. The first
+// ship takes name ("": ShipNameFor of the design), the rest ShipNameFor.
+// n is how many started; when n is 0, err is why none could (no free
+// yard, the fleet cap, the design, workers).
+func (e *Empire) BuildShipsAll(c *Colony, d Design, name string) (n int, err error) {
+	if c.FreeYards() == 0 {
+		if c.Shipyards() == 0 {
+			return 0, fmt.Errorf("%s: no shipyard", c.Planet.Name)
+		}
+		return 0, ErrYardsBusy
+	}
+	if name == "" {
+		name = e.ShipNameFor(d.Name)
+	}
+	for c.FreeYards() > 0 {
+		if err = e.BuildShipNamed(c, d, name); err != nil {
+			break
+		}
+		n++
+		name = e.ShipNameFor(d.Name)
+	}
+	if n > 0 {
+		return n, nil
+	}
+	return 0, err
+}

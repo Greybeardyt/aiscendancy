@@ -201,3 +201,56 @@ func TestYardsValidate(t *testing.T) {
 		t.Error("a Factory in a yard")
 	}
 }
+
+// BuildShipsAll fills every free yard with the design, leaves busy yards
+// alone, and names the first ship as given (the rest ShipNameFor).
+func TestBuildShipsAll(t *testing.T) {
+	e, home, d := yardEmpire(t, 3)
+	n, err := e.BuildShipsAll(home, d, "Lead")
+	if err != nil || n != 3 || home.FreeYards() != 0 {
+		t.Fatalf("all free: n %d err %v free %d", n, err, home.FreeYards())
+	}
+	names := make([]string, 0, 3)
+	for _, pj := range home.ShipProjects() {
+		names = append(names, pj.ShipName)
+	}
+	if names[0] != "Lead" || names[1] == "Lead" || names[2] == "Lead" || names[1] == names[2] {
+		t.Errorf("names %v", names)
+	}
+
+	e, home, d = yardEmpire(t, 3)
+	if err := e.BuildShipNamed(home, d, "One"); err != nil {
+		t.Fatal(err)
+	}
+	n, err = e.BuildShipsAll(home, d, "Two")
+	if err != nil || n != 2 || home.Project == nil || home.Project.ShipName != "One" || home.FreeYards() != 0 {
+		t.Fatalf("one busy: n %d err %v main %v free %d", n, err, home.Project, home.FreeYards())
+	}
+
+	e, home, d = yardEmpire(t, 3)
+	if _, err := e.BuildShipsAll(home, d, ""); err != nil {
+		t.Fatal(err)
+	}
+	n, err = e.BuildShipsAll(home, d, "More")
+	if n != 0 || !errors.Is(err, ErrYardsBusy) {
+		t.Errorf("none free: n %d err %v", n, err)
+	}
+
+	e, home, d = yardEmpire(t, 1)
+	n, err = e.BuildShipsAll(home, d, "Solo")
+	if err != nil || n != 1 || home.Project == nil || home.Project.ShipName != "Solo" {
+		t.Fatalf("one yard: n %d err %v project %+v", n, err, home.Project)
+	}
+
+	e, home, d = yardEmpire(t, 3)
+	// Two ships already flying: the fleet cap (3 on a one-system game)
+	// lets only one more start, even though three yards are free.
+	for range 2 {
+		s := e.Spawn(d, home.Star, home.PlanetIdx)
+		s.Orbit = -1
+	}
+	n, err = e.BuildShipsAll(home, d, "C")
+	if err != nil || n != 1 || home.FreeYards() != 2 {
+		t.Fatalf("up to the cap: n %d err %v free %d", n, err, home.FreeYards())
+	}
+}

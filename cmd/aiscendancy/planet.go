@@ -279,6 +279,8 @@ func (s *planetScreen) leftClick(a *app) (screen, error) {
 		return nil, s.clickPanel(a)
 	case s.projOn != game.NoItem:
 		return nil, s.clickProject(a, s.projOn)
+	case s.yardOn == yardAllHit && s.col != nil:
+		return s.clickYardAll(a)
 	case s.yardOn >= 0 && s.col != nil:
 		return s.clickYard(a, s.yardOn)
 	case s.slotOK && s.yardInSlot(s.slot) != nil:
@@ -851,6 +853,8 @@ func (s *planetScreen) Text(a *app, frame *ebiten.Image) {
 		here = s.squareText(a)
 	case onShip:
 		here = s.slotShipText(a, o)
+	case s.yardOn == yardAllHit:
+		here = s.yardAllLine(a)
 	case s.yardOn >= 0:
 		here = s.yardLine(a, s.yardOn)
 	case s.slotOK && s.yardInSlot(s.slot) != nil:

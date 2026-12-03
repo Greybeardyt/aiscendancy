@@ -277,6 +277,9 @@ type designScreen struct {
 	t   game.Template // what is edited and saved
 	d   game.Design   // t realised against the research (realise)
 	col *game.Colony  // where Build builds, nil: the screen only saves
+	// buildAll: Build starts the design in every free yard at col
+	// (BuildShipsAll), not only the first.
+	buildAll bool
 	// ship, when set, is shown read-only (the ship dialog's Show).
 	ship *game.Starship
 	// refit, when set, is the ship refitted (col its Docks' colony): the
@@ -334,6 +337,14 @@ func (s *designScreen) cancel() bool {
 func newDesignScreenFor(col *game.Colony, t game.Template) *designScreen {
 	t.Parts = slices.Clone(t.Parts)
 	return &designScreen{t: t, col: col, cat: game.Drive}
+}
+
+// newDesignScreenForAll is newDesignScreenFor with Build filling every
+// free yard at col.
+func newDesignScreenForAll(col *game.Colony, t game.Template) *designScreen {
+	s := newDesignScreenFor(col, t)
+	s.buildAll = true
+	return s
 }
 
 // newShipViewScreen shows sh's parts aboard, read-only.
@@ -785,7 +796,19 @@ func (s *designScreen) submit(a *app) bool {
 	var err error
 	d, _ := t.Realise(a.e.Research)
 	if b.mode == nameBuild {
-		err = a.e.BuildShipNamed(s.col, d, b.name)
+		if s.buildAll {
+			var n int
+			n, err = a.e.BuildShipsAll(s.col, d, b.name)
+			if n > 0 {
+				a.uiOK()
+				if n > 1 {
+					a.toastFor(fmt.Sprintf("%d ships started", n), false)
+				}
+				return true
+			}
+		} else {
+			err = a.e.BuildShipNamed(s.col, d, b.name)
+		}
 	} else {
 		err = a.e.AddTemplate(t)
 	}
@@ -921,7 +944,7 @@ func (s *designScreen) Update(a *app) error {
 		f2:        inpututil.IsKeyJustPressed(ebiten.KeyF2),
 		enter:     inpututil.IsKeyJustPressed(ebiten.KeyEnter) || inpututil.IsKeyJustPressed(ebiten.KeyNumpadEnter),
 		s:         inpututil.IsKeyJustPressed(ebiten.KeyS),
-		backspace: inpututil.IsKeyJustPressed(ebiten.KeyBackspace),
+		backspace: keyRepeating(ebiten.KeyBackspace),
 	}
 	if s.handleKeys(a, ebiten.AppendInputChars(nil), k) {
 		return a.pop()

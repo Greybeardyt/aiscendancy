@@ -115,7 +115,7 @@ A colony with more than one Shipyard builds more than one ship at a time. The ma
 
 Each ship under construction gets the colony's **full** daily industry, so more yards means more ships. You still pay for each yard (240 industry and an orbit slot), and each ship reserves its crew from the start and takes a free orbit slot while it's built. Every ship in progress counts toward the fleet cap. A blockade stops every yard, as it stops the main project in orbit, and an ongoing project (Endless Party and so on) switches the industry off for the yards too. You can't abandon a Shipyard that the ships under construction need.
 
-The colony screen shows a **SHIPYARDS** box with one row per Shipyard: each ship's name and days left, then the free yards. Click a free yard to open the ship designer, and Build starts the ship there. Click a ship's row, or its orbit slot, to cancel it. The ships list (**W**) shows every ship under construction as its own "being built, N days" row. The computer players are unchanged: they never build a second Shipyard.
+The colony screen shows a **SHIPYARDS** box with one row per Shipyard: each ship's name and days left, then the free yards. Click a free yard to open the ship designer, and Build starts the ship there. **Build all** (on the box's title row) opens the same designer once: Build then starts that design in every free yard at the planet, leaving busy yards alone. The first ship takes the name you type; the rest are named as usual (Scout I, Scout II, and so on). Click a ship's row, or its orbit slot, to cancel it. The ships list (**W**) shows every ship under construction as its own "being built, N days" row. The computer players are unchanged: they never build a second Shipyard.
 
 ### Recent buildings bar
 
