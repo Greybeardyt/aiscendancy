@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"math"
 	"os"
 	"path/filepath"
@@ -128,7 +129,8 @@ func TestCombatModeDerived(t *testing.T) {
 // In combat mode the left button plays one round there and never ends
 // the day: the Gunboat, ordered before (no hand hop where engaged), hops
 // once and pays for it, the round count goes up by one, the toast names
-// the round just played. Repeat Move and Auto stay refused.
+// the round just played. Repeat Move stays refused (it is still a hand
+// hop). Auto skips quiet rounds (TestSkipQuietRounds).
 func TestCombatStepButton(t *testing.T) {
 	a, v, gun := roundApp(t)
 	p0 := gun.Pos
@@ -146,11 +148,9 @@ func TestCombatStepButton(t *testing.T) {
 		t.Errorf("toast %q, replay %v", a.toast, v.replay != nil)
 	}
 	at := gun.Pos
-	for _, b := range []int{repeatButton, autoButton} {
-		a.toast = ""
-		if v.press(a, b); a.toast != roundsMove || gun.Pos != at {
-			t.Errorf("button %d in combat mode: toast %q, moved %v", b, a.toast, gun.Pos != at)
-		}
+	a.toast = ""
+	if v.press(a, repeatButton); a.toast != roundsMove || gun.Pos != at {
+		t.Errorf("Repeat Move in combat mode: toast %q, moved %v", a.toast, gun.Pos != at)
 	}
 	// The left button over the step's replay skips it, no round played;
 	// then the next round.
@@ -202,6 +202,140 @@ func TestCombatSpace(t *testing.T) {
 		if a.Update(); a.g.RoundsAt(v.star) != want || a.e.Day != day || a.warn != nil {
 			t.Fatalf("press %d: rounds %d, want %d; day %d of %d, warning %v", k, a.g.RoundsAt(v.star), want, a.e.Day, day, a.warn != nil)
 		}
+	}
+}
+
+// drainCombatStar clears power, orders and armed shots at star so a skip
+// of the remaining rounds is quiet (orbital shots too).
+func drainCombatStar(g *game.Game, star int) {
+	for _, e := range g.Empires {
+		for _, s := range e.Ships {
+			if s.Star == star {
+				s.Power, s.Order, s.Armed = 0, game.Order{}, nil
+			}
+		}
+	}
+	for _, e := range g.Empires {
+		for _, c := range e.Colonies {
+			if c.Star == star {
+				c.Armed = nil
+			}
+		}
+	}
+}
+
+// With every ship out of power, Skip to 30 (the Auto button, or
+// skipToCap) plays the remaining quiet rounds up to RoundCap in one go,
+// the day stays, no replay is started, and the toast counts them. A
+// second press, or a press at the cap, says no round is left. The
+// banner's Skip to 30 button is the same call.
+func TestSkipQuietRounds(t *testing.T) {
+	a, v, gun := roundApp(t)
+	day, hull := a.e.Day, gun.Hull
+	a.autoAttack = true
+	drainCombatStar(a.g, v.star)
+	a.g.RoundsToday = make([]int, len(a.cl.Stars))
+	a.g.RoundsToday[v.star] = 5
+	v.press(a, autoButton)
+	if a.e.Day != day || a.g.RoundsAt(v.star) != bot.RoundCap || v.inCombat(a) {
+		t.Fatalf("skip: day %d of %d, rounds %d, combat %v", a.e.Day, day, a.g.RoundsAt(v.star), v.inCombat(a))
+	}
+	if gun.Hull != hull || v.replay != nil {
+		t.Errorf("quiet skip changed hull %d of %d or left a replay %v", gun.Hull, hull, v.replay != nil)
+	}
+	want := fmt.Sprintf(skipQuietFmt, bot.RoundCap-5, bot.RoundCap)
+	if a.toast != want {
+		t.Errorf("toast %q, want %q", a.toast, want)
+	}
+	a.toast = ""
+	v.press(a, autoButton)
+	if a.toast != noRoundLeft || a.g.RoundsAt(v.star) != bot.RoundCap || a.e.Day != day {
+		t.Errorf("at cap: toast %q, rounds %d, day %d", a.toast, a.g.RoundsAt(v.star), a.e.Day)
+	}
+
+	a, v, _ = roundApp(t)
+	drainCombatStar(a.g, v.star)
+	bs := combatButtons(a)
+	if len(bs) < 4 {
+		t.Fatal("banner missing Skip to 30")
+	}
+	for i, r := range bs {
+		if r.X0 < sysArea.X0 || r.X1 > sysArea.X1 || r.Y0 < sysArea.Y0 || r.Y1 > sysArea.Y1 {
+			t.Errorf("banner button %d %#v outside the view", i, r)
+		}
+		for j, o := range bs[:i] {
+			if r.X0 < o.X1 && r.X1 > o.X0 && r.Y0 < o.Y1 && r.Y1 > o.Y0 {
+				t.Errorf("banner buttons %d and %d overlap", j, i)
+			}
+		}
+	}
+	if !v.bannerClick(a, float64(bs[3].X0+1), float64(bs[3].Y0+1)) || a.g.RoundsAt(v.star) != bot.RoundCap {
+		t.Errorf("banner Skip to 30: took %v, rounds %d", a.g.RoundsAt(v.star) == bot.RoundCap, a.g.RoundsAt(v.star))
+	}
+}
+
+// A skip that meets a round with a shot or a move plays that round and
+// stops: combatApp's Gunboat is lost on the first round, later rounds
+// are not played, the replay and toast cover that round, and End Turn's
+// Next round still steps one when something can act.
+func TestSkipStopsOnAction(t *testing.T) {
+	a, v, _ := combatApp(t)
+	day, nlog := a.e.Day, len(a.log)
+	a.skipToCap(v)
+	if a.e.Day != day || a.g.RoundsAt(v.star) != 1 {
+		t.Fatalf("stop: day %d of %d, rounds %d, combat %v", a.e.Day, day, a.g.RoundsAt(v.star), v.inCombat(a))
+	}
+	if len(a.e.Ships) != 0 {
+		t.Errorf("%d ships left, Gunboat should be lost", len(a.e.Ships))
+	}
+	if v.replay == nil || !strings.Contains(a.toast, "lost") || !strings.HasSuffix(a.toast, skipStoppedSuffix) {
+		t.Errorf("toast %q, replay %v", a.toast, v.replay != nil)
+	}
+	if len(a.log) == nlog {
+		t.Error("the lost ship was not logged")
+	}
+
+	a, v, gun := roundApp(t)
+	p0, day2 := gun.Pos, a.e.Day
+	if err := v.order(a.e, farPoint(gun)); err != nil {
+		t.Fatal(err)
+	}
+	a.autoAttack = false
+	bs := combatButtons(a)
+	if !v.bannerClick(a, float64(bs[2].X0+1), float64(bs[2].Y0+1)) {
+		t.Fatal("Next round banner click missed")
+	}
+	if a.g.RoundsAt(v.star) != 1 || gun.Pos == p0 || a.e.Day != day2 {
+		t.Errorf("Next round: rounds %d, moved %v, day %d of %d", a.g.RoundsAt(v.star), gun.Pos != p0, a.e.Day, day2)
+	}
+}
+
+// Auto-attack still runs on each skipped round: with the enemy drained
+// and the Gunboat able to fire, skip arms and fires on the first round
+// and stops there.
+func TestSkipRunsAutoAttack(t *testing.T) {
+	a, v, gun := roundApp(t)
+	a.autoAttack = true
+	var foe *game.Starship
+	for _, s := range a.g.Empires[1].Ships {
+		if s.Star == v.star {
+			foe = s
+			s.Power, s.Order, s.Armed = 0, game.Order{}, nil
+		}
+	}
+	if foe == nil {
+		t.Fatal("no foe")
+	}
+	h0, p0 := foe.Hull, gun.Power
+	a.skipToCap(v)
+	if a.g.RoundsAt(v.star) != 1 {
+		t.Fatalf("rounds %d, want a stop after the first volley", a.g.RoundsAt(v.star))
+	}
+	if foe.Hull >= h0 && gun.Power >= p0 {
+		t.Errorf("auto-attack did not fire: foe hull %d of %d, gun power %d of %d, toast %q", foe.Hull, h0, gun.Power, p0, a.toast)
+	}
+	if !strings.HasSuffix(a.toast, skipStoppedSuffix) {
+		t.Errorf("toast %q", a.toast)
 	}
 }
 

@@ -1,6 +1,9 @@
 package main
 
-import "github.com/hajimehoshi/ebiten/v2"
+import (
+	"github.com/hajimehoshi/ebiten/v2"
+	"github.com/rewk/aiscendancy/ui"
+)
 
 // The system display's top-right panel: 16battle.shp frame 10 (174x142,
 // origin (0,0)) drawn at (466,0) in the corner the chrome leaves open.
@@ -61,8 +64,10 @@ func sysButton(x, y float64) int {
 }
 
 // drawSysPanel paints the panel and the three buttons, the hovered one
-// framed yellow (the filters are drawFilters').
-func drawSysPanel(a *app, sc *ebiten.Image, hover int) {
+// framed yellow (the filters are drawFilters'). In combat a caption
+// under Auto says it skips quiet rounds to 30: the original Auto sprite
+// is a movement command and otherwise looks dead there.
+func drawSysPanel(a *app, sc *ebiten.Image, hover int, combat bool) {
 	drawSprite(sc, a.spr(battleBank, panelFrame), float64(sysPanel.X0), float64(sysPanel.Y0))
 	buttons := []struct {
 		r     rect
@@ -74,6 +79,9 @@ func drawSysPanel(a *app, sc *ebiten.Image, hover int) {
 		if b.b == hover {
 			strokeRect(sc, b.r, yellow)
 		}
+	}
+	if combat {
+		ui.Print(sc, "Auto: skip to 30", smallFace, float64(sysEndTurn.X0), float64(sysRepeat.Y1)+float64(2*zoom), yellow)
 	}
 }
 

@@ -128,6 +128,67 @@ func (a *app) stepRound(v *systemScreen) {
 	a.toastFor(roundNews(a.g, a.player, a.g.RoundsAt(v.star), cast, lg), false)
 }
 
+// skipToCap plays every mid-day round left at v's star up to RoundCap,
+// each one like stepRound (AutoFire when auto-attack is on, then
+// bot.Step so the AI still acts). Quiet rounds — no move and no shot —
+// are not replayed. The first round that acts is replayed and the skip
+// stops, so an enemy volley, a ship moving, or auto-attack firing is
+// not skipped past (a hit on the player included). Only quiet rounds
+// out to the cap toast how many were skipped; energy refills at the
+// day's end, not at 30 itself. A running replay is skipped first.
+func (a *app) skipToCap(v *systemScreen) {
+	if v.replay != nil {
+		v.skipReplay(a)
+	}
+	if !v.inCombat(a) {
+		a.toastFor(noRoundLeft, true)
+		return
+	}
+	v.snapRings()
+	from := a.g.RoundsAt(v.star)
+	var (
+		lastCast  []body
+		lastWatch []*game.Starship
+		lastLg    game.RoundLog
+		lastUses  []*game.SpecialUse
+		stopped   bool
+	)
+	for v.inCombat(a) {
+		cast, watch := v.replayCast(), v.laneWatch()
+		if a.autoAttack {
+			bot.AutoFire(a.g, a.e, v.star)
+		}
+		acted, reps, lg, err := bot.Step(a.g, a.bots, v.star)
+		if err != nil {
+			a.toastFor(err.Error(), true)
+			return
+		}
+		a.record(reps)
+		lastCast, lastWatch, lastLg, lastUses = cast, watch, lg, specialUses(reps)
+		if acted {
+			stopped = true
+			break
+		}
+	}
+	n := a.g.RoundsAt(v.star)
+	if stopped {
+		v.startReplay(a.e, lastCast, []game.RoundLog{lastLg}, lastUses)
+		v.startFlares(lastWatch)
+		a.toastFor(roundNews(a.g, a.player, n, lastCast, lastLg)+skipStoppedSuffix, false)
+		return
+	}
+	if n == from {
+		a.toastFor(noRoundLeft, true)
+		return
+	}
+	a.toastFor(fmt.Sprintf(skipQuietFmt, n-from, n), false)
+}
+
+const (
+	skipQuietFmt      = "Skipped %d quiet rounds, now at %d"
+	skipStoppedSuffix = " — skip stopped"
+)
+
 // finishDay plays the combat stars left round by round (Auto's order,
 // each round's specials kept with its log for the round log), closes the day
 // (DayRun.Finish) and returns the player's events: the bots' news and

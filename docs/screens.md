@@ -842,7 +842,10 @@ model is rules.md "Combat rounds" (`Game.RoundsToday`, `Game.Engaged`,
   that reached RoundCap is over until the close.
 - The banner at the view's top: "Combat – round N" (N = the day's rounds
   there + 1: the round the next step plays) and the hint "End Turn,
-  Space: next round". There is no Resolve button and no C key.
+  Space: next round. Auto, Skip to 30: skip quiet rounds". Two more
+  buttons sit under Auto-attack and Select all: Next round (the same as
+  End Turn / Space) and Skip to 30 (`app.skipToCap`). There is no
+  Resolve button and no C key.
 - A step (`app.stepRound`, `bot.Step`): one round at the star, the bots
   below their caps arming by `Bot.Round` on their standing orders, the
   player's armed shots and orders played (each ordered ship hops once,
@@ -857,9 +860,14 @@ model is rules.md "Combat rounds" (`Game.RoundsToday`, `Game.Engaged`,
   the player's in this system, out of the lanes, makes its next hop
   (`hopAll`): once each, one anim after another (`pending`, the Auto
   chain without repeats); "nothing to move" when none can. Repeat Move
-  and Auto are unchanged; where the player is engaged every hand hop
-  (an order's, Repeat Move, Auto, End Turn's) is refused, "moves play
-  in the rounds".
+  is unchanged: where the player is engaged every hand hop (an order's,
+  Repeat Move, Auto out of combat, End Turn's hopAll) is refused,
+  "moves play in the rounds". In combat mode Auto is `skipToCap`: each
+  remaining mid-day round is played like a step (AutoFire if auto-attack
+  is on, then `bot.Step`), quiet rounds are not replayed, and the first
+  round that acts (a move or a shot) is replayed and the skip stops. At
+  RoundCap it says no round is left, like End Turn. Energy refills at
+  the day's end, not at 30.
 - Space and the mouse's forward button: the top system screen's replay
   skipped when one runs, else a step on a system screen in combat mode,
   else the day's end with the warning. The starmap's next-day button

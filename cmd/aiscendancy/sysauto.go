@@ -26,6 +26,9 @@ import (
 //   - With two or more ships selected, F at the hovered hostile, or a
 //     click on a hostile, arms every selected ship's weapons that reach
 //     it (groupFire), each ship with its own guns and range.
+//   - Next round and Skip to 30 (the combat banner's second row; Skip
+//     to 30 is also the top-right Auto button in combat): one mid-day
+//     round, or every quiet round left up to RoundCap (skipToCap).
 
 // toggleAutoAttack flips the auto-attack, toasts it and writes it to
 // the config file (none in tests).
@@ -53,17 +56,27 @@ func autoAttackLabel(a *app) string {
 // selectAllLabel is the select-all button's text.
 const selectAllLabel = "Select all ships (Ctrl+A)"
 
-// combatButtons is the banner's buttons under its hint: auto-attack,
-// then select all.
-func combatButtons(a *app) [2]rect {
+const (
+	nextRoundLabel = "Next round"
+	skipTo30Label  = "Skip to 30"
+)
+
+// combatButtons is the banner's buttons under its hint: auto-attack and
+// select all on the first row, next round and skip to 30 on the second.
+func combatButtons(a *app) []rect {
 	x := sysArea.X0 + padX
 	y := sysArea.Y0 + padY + int(bigFace.Size*1.25+smallFace.Size*1.25) + 4
 	h := int(bigFace.Size*1.25) + 8
 	w0 := int(ui.Width("Auto-attack: OFF ("+a.keyLabel(bindAutoAttack)+")", bigFace)) + 20
 	w1 := int(ui.Width(selectAllLabel, bigFace)) + 20
+	w2 := int(ui.Width(nextRoundLabel, bigFace)) + 20
+	w3 := int(ui.Width(skipTo30Label, bigFace)) + 20
 	r0 := rect{x, y, x + w0, y + h}
 	r1 := rect{r0.X1 + 8, y, r0.X1 + 8 + w1, y + h}
-	return [2]rect{r0, r1}
+	y2 := r0.Y1 + 8
+	r2 := rect{x, y2, x + w2, y2 + h}
+	r3 := rect{r2.X1 + 8, y2, r2.X1 + 8 + w3, y2 + h}
+	return []rect{r0, r1, r2, r3}
 }
 
 // bannerClick acts on a click on a combat banner button, reporting it
@@ -75,6 +88,12 @@ func (s *systemScreen) bannerClick(a *app, x, y float64) bool {
 		a.toggleAutoAttack()
 	case bs[1].has(x, y):
 		s.selectAll(a)
+	case len(bs) > 2 && bs[2].has(x, y):
+		a.uiClick()
+		a.stepRound(s)
+	case len(bs) > 3 && bs[3].has(x, y):
+		a.uiClick()
+		a.skipToCap(s)
 	default:
 		return false
 	}
@@ -84,9 +103,10 @@ func (s *systemScreen) bannerClick(a *app, x, y float64) bool {
 // drawCombatButtons paints the banner's buttons, the hovered one lit.
 func (s *systemScreen) drawCombatButtons(a *app, frame *ebiten.Image) {
 	x, y := a.mouse()
-	bs := combatButtons(a)
-	drawButton(frame, bs[0], autoAttackLabel(a), bs[0].has(x, y))
-	drawButton(frame, bs[1], selectAllLabel, bs[1].has(x, y))
+	labels := []string{autoAttackLabel(a), selectAllLabel, nextRoundLabel, skipTo30Label}
+	for i, r := range combatButtons(a) {
+		drawButton(frame, r, labels[i], r.has(x, y))
+	}
 }
 
 // selectAll selects every player ship here out of the lanes, in orbit

@@ -687,7 +687,8 @@ func (s *systemScreen) repeat(e *game.Empire) error {
 // day: it skips a running replay, else plays the next round in combat
 // mode (stepRound), else hops every ordered ship here once (hopAll, a
 // hand move: refused where the rounds move), a refusal toasted. Repeat
-// Move and Auto as M and A.
+// Move as M. Auto as A out of combat; in combat it skips quiet rounds
+// to RoundCap (skipToCap), and at the cap it says no round is left.
 func (s *systemScreen) press(a *app, b int) {
 	switch b {
 	case endTurnButton:
@@ -708,7 +709,18 @@ func (s *systemScreen) press(a *app, b int) {
 	case repeatButton:
 		s.handMove(a, s.repeat)
 	case autoButton:
-		s.handMove(a, s.startAuto)
+		switch {
+		case s.inCombat(a):
+			a.skipToCap(s)
+		case !s.handHops() && s.roundsDone(a):
+			if s.skipReplay(a) {
+				a.uiClick()
+				break
+			}
+			a.toastFor(noRoundLeft, true)
+		default:
+			s.handMove(a, s.startAuto)
+		}
 	case planetsFilter, shipsFilter:
 		a.uiClick()
 		s.showTab(b - planetsFilter)
@@ -827,7 +839,7 @@ func (s *systemScreen) Update(a *app) error {
 	s.moveTrack(x, y)
 	s.ghostAt(x, y)
 	switch {
-	case click && s.inCombat(a) && s.bannerClick(a, x, y): // auto-attack, select all
+	case click && s.inCombat(a) && s.bannerClick(a, x, y): // auto-attack, select all, next round, skip to 30
 	case click && s.skipReplay(a): // a click in the view only skips the replay
 	case click && ctrlDown() && s.ctrlPick(a, x, y): // add or drop a ship (sysauto.go)
 	case s.aim && click:
@@ -1701,7 +1713,7 @@ func (s *systemScreen) Render(a *app, sc *ebiten.Image) {
 
 	fillRect(sc, sysTrim)
 	drawSplitChrome(sc, a.spr("16battle.tmp", 0), viewChromeSplit, sysArea.Y0, sysArea.Y1)
-	drawSysPanel(a, sc, s.btn)
+	drawSysPanel(a, sc, s.btn, s.inCombat(a))
 	s.drawStrip(a, sc)
 	s.drawFilters(a, sc)
 	fillRect(sc, sysInfo)
@@ -1885,7 +1897,7 @@ func (s *systemScreen) Text(a *app, frame *ebiten.Image) {
 }
 
 // combatHelp is combat mode's hint under the banner.
-const combatHelp = "End Turn, Space: next round"
+const combatHelp = "End Turn, Space: next round. Auto, Skip to 30: skip quiet rounds"
 
 // combatText is combat mode's banner at the view's top, "Combat – round
 // N" (N the round the next step plays: the day's rounds there, plus one)
