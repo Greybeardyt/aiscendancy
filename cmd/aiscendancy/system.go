@@ -396,6 +396,11 @@ type systemScreen struct {
 	group     []*game.Starship
 	groupPick bool
 	groupAt   *game.Starship
+	// orbitClickShip / orbitClickAt remember a list click on an
+	// orbiting ship so a second click within fleetDblTicks selects
+	// every friendly ship in that orbit.
+	orbitClickShip *game.Starship
+	orbitClickAt   int
 }
 
 // anim is the ship hop being drawn (ship nil: none): the model already
@@ -830,6 +835,9 @@ func (s *systemScreen) Update(a *app) error {
 	if a.bindDown(bindAutoAttack) {
 		a.toggleAutoAttack()
 	}
+	if a.bindDown(bindLeaveOrbit) {
+		s.fail(s.leaveOrbit(a))
+	}
 	if ctrlDown() && keyJustPressed(ebiten.KeyA) {
 		s.selectAll(a)
 	}
@@ -859,7 +867,7 @@ func (s *systemScreen) Update(a *app) error {
 		case s.planetOn() && sysInfo.has(x, y):
 			s.fail(s.planetClick(a, x, y))
 		case s.fsel != nil && sysInfo.has(x, y): // read-only
-		case s.groupBtnsOn(a) && s.groupClick(a, x, y): // the group's Navigate…, Stop
+		case s.groupBtnsOn(a) && s.groupClick(a, x, y): // the group's Leave orbit, Navigate…, Stop
 		case s.listsOn() && sysInfo.has(x, y):
 			s.aim = false
 			s.listClick(a, x, y)

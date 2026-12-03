@@ -345,6 +345,9 @@ func (s *fleetScreen) Update(a *app) error {
 				return nil
 			}
 		}
+		if a.bindDown(bindLeaveOrbit) {
+			s.doLeaveOrbit(a)
+		}
 		if keyJustPressed(ebiten.KeyEnter) || keyJustPressed(ebiten.KeyNumpadEnter) {
 			s.openSel(a)
 			if a.top() != s {
@@ -571,6 +574,10 @@ func (s *fleetScreen) Text(a *app, frame *ebiten.Image) {
 				lc = statusColour(fleetState(a.g, a.e, sh), c) // idle yellow, combat red-orange
 			}
 			ui.Print(frame, fitWidth(str, fleetTextW(), f), f, fleetTextX(), fleetTextY(r, line), lc)
+			if line == 0 {
+				tw := ui.Width(fitWidth(str, fleetTextW(), f), f)
+				drawModuleTags(frame, moduleTags(d), fleetTextX()+tw+8, fleetTextY(r, line), fleetTextX()+fleetTextW())
+			}
 		}
 		y0 := fleetLineY(r, 0)
 		for k, b := range designBars(d) {

@@ -35,10 +35,11 @@ const (
 	statusOrbit
 	statusBuilding
 	statusRefit
+	statusSpecial
 	numStatuses
 )
 
-var statusNames = [numStatuses]string{"All", "Idle", "Combat", "Moving", "In orbit", "Building", "Refitting"}
+var statusNames = [numStatuses]string{"All", "Idle", "Combat", "Moving", "In orbit", "Building", "Refitting", "Colony / Invade"}
 
 // fleetFilter is the list's filters, the zero value all: star is the
 // star's index + 1, hull the Hull + 1, 0 any.
@@ -151,6 +152,9 @@ func (f fleetFilter) matches(g *game.Game, e *game.Empire, i int) bool {
 		return true
 	}
 	c := build(e, i)
+	if f.status == statusSpecial {
+		return hasColonyOrInvade(entrySpecials(e, i))
+	}
 	if f.status == statusBuilding || c != nil {
 		return f.status == statusBuilding && c != nil
 	}

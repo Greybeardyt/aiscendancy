@@ -111,8 +111,8 @@ func TestSystemLists(t *testing.T) {
 
 // Hovering a row hovers its very body (the view rings it) and keeps the
 // lists; a press on a ship row selects the ship as a click in the view,
-// a ship in orbit's (hidden from the view) opens its planet's screen with
-// the ship selected there; on a planet row selects the planet; a press
+// a ship in orbit's (hidden from the view) is selected, a later click
+// opens its planet's screen with the ship selected there; on a planet row selects the planet; a press
 // on a tab shows it; nothing off the rows and tabs.
 func TestListClicks(t *testing.T) {
 	g := game.NewGame(1, []game.Species{game.Snovemdomas}, game.Average)
@@ -159,8 +159,13 @@ func TestListClicks(t *testing.T) {
 		t.Fatal("no row for the ship in orbit")
 	}
 	v.listClick(a, x, y)
-	if ps, ok := a.top().(*planetScreen); !ok || ps.star != home || ps.idx != 0 || ps.dlg == nil || ps.dlg.ship != ships[0] || v.sel != nil {
-		t.Fatalf("orbit row press: top %#v, sel %v", a.top(), v.sel)
+	if v.sel != ships[0] || !v.groupPick || len(a.stack) != 1 {
+		t.Fatalf("orbit row press: sel %v pick %v stack %d, want a selection and no planet screen", v.sel, v.groupPick, len(a.stack))
+	}
+	v.tick += fleetDblTicks + 1
+	v.listClick(a, x, y)
+	if ps, ok := a.top().(*planetScreen); !ok || ps.star != home || ps.idx != 0 || ps.dlg == nil || ps.dlg.ship != ships[0] {
+		t.Fatalf("later orbit row press: top %#v", a.top())
 	}
 	a.pop()
 

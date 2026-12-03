@@ -133,7 +133,7 @@ func TestFleetFilters(t *testing.T) {
 		t.Errorf("back from all: %d", f.star)
 	}
 	f.stepStatus(-1)
-	if f.status != statusRefit {
+	if f.status != statusSpecial {
 		t.Errorf("status back from All: %d", f.status)
 	}
 }

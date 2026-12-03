@@ -50,7 +50,7 @@ func TestConvoyRegroups(t *testing.T) {
 	}
 
 	e, slow, fast = convoyLine(t)
-	if n, err := e.Convoy([]*Starship{slow, fast}, 3); n != 2 || err != nil {
+	if n, _, err := e.Convoy([]*Starship{slow, fast}, 3); n != 2 || err != nil {
 		t.Fatalf("Convoy: %d, %v", n, err)
 	}
 	if slow.Convoy == 0 || slow.Convoy != fast.Convoy || len(e.ConvoyOf(fast)) != 2 {
@@ -96,11 +96,39 @@ func TestConvoyLeave(t *testing.T) {
 func TestConvoyOnlyTogether(t *testing.T) {
 	e, slow, fast := convoyLine(t)
 	fast.Star = 1
-	if n, _ := e.Convoy([]*Starship{slow, fast}, 3); n != 2 || slow.Convoy != 0 || fast.Convoy != 0 {
+	if n, _, _ := e.Convoy([]*Starship{slow, fast}, 3); n != 2 || slow.Convoy != 0 || fast.Convoy != 0 {
 		t.Errorf("apart: %d ordered, convoys %d %d", n, slow.Convoy, fast.Convoy)
 	}
 	e, slow, _ = convoyLine(t)
-	if n, _ := e.Convoy([]*Starship{slow}, 3); n != 1 || slow.Convoy != 0 {
+	if n, _, _ := e.Convoy([]*Starship{slow}, 3); n != 1 || slow.Convoy != 0 {
 		t.Errorf("alone: %d ordered, convoy %d", n, slow.Convoy)
+	}
+}
+
+// A ship already at the destination stays put and is not an error: the
+// others still get the order. A ship that cannot route (no lane drive)
+// is skipped too, and still does not block the rest.
+func TestConvoyAlreadyThere(t *testing.T) {
+	e, slow, fast := convoyLine(t)
+	fast.Star = 3
+	n, already, err := e.Convoy([]*Starship{slow, fast}, 3)
+	if n != 1 || already != 1 || err != nil {
+		t.Fatalf("already there: ok %d already %d err %v, want 1, 1, nil", n, already, err)
+	}
+	if slow.Order != (Order{Kind: GoToSystem, Star: 3}) {
+		t.Errorf("slow order %+v", slow.Order)
+	}
+	if fast.Order.Kind != NoOrder || fast.Star != 3 || fast.Lane >= 0 {
+		t.Errorf("the ship already there moved: order %+v star %d lane %d", fast.Order, fast.Star, fast.Lane)
+	}
+
+	e, slow, fast = convoyLine(t)
+	fast.Design = Design{Name: "NoDrive", Hull: Small, Parts: []Gizmo{ProtonShaver, TonklinMotor}}
+	n, already, err = e.Convoy([]*Starship{slow, fast}, 3)
+	if n != 1 || already != 0 || err == nil || slow.Order != (Order{Kind: GoToSystem, Star: 3}) {
+		t.Fatalf("no drive: ok %d already %d err %v order %+v", n, already, err, slow.Order)
+	}
+	if fast.Order.Kind != NoOrder {
+		t.Errorf("no-drive ship ordered: %+v", fast.Order)
 	}
 }

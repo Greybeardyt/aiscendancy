@@ -204,3 +204,47 @@ func TestNavigateRefusals(t *testing.T) {
 		t.Errorf("ship gone: popped %v, %v, top %T", popped, err, a.top())
 	}
 }
+
+// Group Navigate sends every ship that can reach the dest; a ship
+// already there stays put and does not block the others, even when it
+// is the ship the pick map was opened for.
+func TestNavigateGroupAlreadyThere(t *testing.T) {
+	a, v, colony, _, raider := navFixture(t, true)
+	foe := a.g.Empires[1]
+	foe.Ships = slices.DeleteFunc(foe.Ships, func(s *game.Starship) bool { return s == raider })
+	dest, _ := reachable(t, a.e, colony)
+	there := a.e.Spawn(game.FixtureColonyShip, dest, 0)
+	if err := a.e.LeaveOrbit(there, nil); err != nil {
+		t.Fatal(err)
+	}
+	if there.Star != dest || !there.InSpace() {
+		t.Fatalf("fixture: there is at star %d orbit %d, want dest %d in space", there.Star, there.Orbit, dest)
+	}
+	v.sel, v.group, v.groupPick = there, []*game.Starship{colony}, true
+	if err := v.navigate(a); err != nil {
+		t.Fatal(err)
+	}
+	m := top[*starmapScreen](t, a)
+	if m.nav.ship != there {
+		t.Fatalf("pick ship %v, want the one already at dest", m.nav.ship)
+	}
+	m.nav.at(a.e, dest)
+	if l, bad := m.nav.line(a.e); bad || l != a.cl.Stars[dest].Name+": already there" {
+		t.Errorf("line %q (bad %v), want already there, not a refusal", l, bad)
+	}
+	if err := m.navClick(a, dest); err != nil {
+		t.Fatal(err)
+	}
+	if a.top() != v {
+		t.Fatalf("top %T, want the system screen", a.top())
+	}
+	if colony.Order != (game.Order{Kind: game.GoToSystem, Star: dest}) {
+		t.Errorf("the other ship was not sent: %+v", colony.Order)
+	}
+	if there.Order.Kind != game.NoOrder || there.Star != dest {
+		t.Errorf("the ship already there moved: order %+v star %d", there.Order, there.Star)
+	}
+	if a.toast != "1 ship en route, 1 already there" || a.toastErr {
+		t.Errorf("toast %q (err %v)", a.toast, a.toastErr)
+	}
+}

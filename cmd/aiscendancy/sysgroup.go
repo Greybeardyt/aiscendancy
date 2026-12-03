@@ -215,11 +215,12 @@ func (s *systemScreen) pruneGroup() {
 }
 
 // The group's buttons (greybord): with ships selected while the lists
-// are up (a Ctrl/Shift+click, Ctrl+A), Navigate… and Stop sit under the
-// lists, at the news box's top (the news is off while a ship is
-// selected), as the single ship's panel has them: Navigate… opens the
-// pick map for the whole group (N), Stop cancels every selected ship's
-// order and shots (X).
+// are up (a Ctrl/Shift+click, Ctrl+A, a click on an orbiting ship),
+// Leave orbit, Navigate… and Stop sit under the lists, at the news
+// box's top (the news is off while a ship is selected), as the single
+// ship's panel has them: Leave orbit (L) takes every selected ship out
+// of orbit now; Navigate… opens the pick map for the whole group (N);
+// Stop cancels every selected ship's order and shots (X).
 
 // groupBtnsOn reports the group's buttons shown.
 func (s *systemScreen) groupBtnsOn(a *app) bool {
@@ -248,6 +249,9 @@ func (s *systemScreen) groupStopOn() bool {
 // groupClick is a left press on a group button, reporting it took it.
 func (s *systemScreen) groupClick(a *app, x, y float64) bool {
 	switch {
+	case s.groupLeaveOn() && groupLeaveRect().has(x, y):
+		a.uiClick()
+		s.fail(s.leaveOrbit(a))
 	case groupNavRect().has(x, y):
 		a.uiClick()
 		s.fail(s.navigate(a))
@@ -268,6 +272,10 @@ func (s *systemScreen) groupClick(a *app, x, y float64) bool {
 func (s *systemScreen) drawGroupButtons(a *app, frame *ebiten.Image) {
 	x, y := a.mouse()
 	n, st := groupNavRect(), groupStopRect()
+	if s.groupLeaveOn() {
+		lv := groupLeaveRect()
+		drawButton(frame, lv, leaveOrbitLabel, lv.has(x, y))
+	}
 	drawButton(frame, n, navLabel, n.has(x, y))
 	if s.groupStopOn() {
 		drawButton(frame, st, "Stop", st.has(x, y))

@@ -13,13 +13,25 @@ package game
 // order (Empire.Order) takes a ship out of its convoy; a destroyed one
 // drops out by itself.
 
+// AtDestination reports s out of the lanes at dest already (Route's
+// "already there"): Navigate leaves it put, it does not block the others.
+func AtDestination(s *Starship, dest int) bool {
+	return s != nil && s.Lane < 0 && s.Star == dest
+}
+
 // Convoy orders every ship in ships GoToSystem dest (Empire.Order, each
-// one's refusal kept, the first returned with the count accepted). The
-// accepted ships standing out of the lanes at the star of the first of
-// them, two or more, form a new convoy; any others go on their own.
-func (e *Empire) Convoy(ships []*Starship, dest int) (ok int, first error) {
+// one's refusal kept, the first returned with the count accepted). A
+// ship already at dest is skipped, not an error (already counts them).
+// Ships that cannot route (no drive, no known way, …) are skipped too.
+// The accepted ships standing out of the lanes at the star of the first
+// of them, two or more, form a new convoy; any others go on their own.
+func (e *Empire) Convoy(ships []*Starship, dest int) (ok, already int, first error) {
 	var took []*Starship
 	for _, s := range ships {
+		if AtDestination(s, dest) {
+			already++
+			continue
+		}
 		if err := e.Order(s, Order{Kind: GoToSystem, Star: dest}); err != nil {
 			if first == nil {
 				first = err
@@ -43,7 +55,7 @@ func (e *Empire) Convoy(ships []*Starship, dest int) (ok int, first error) {
 			s.Convoy, s.ConvoyLeg = id, 0
 		}
 	}
-	return len(took), first
+	return len(took), already, first
 }
 
 // ConvoyOf is the ships still in s's convoy, s included; nil when it is

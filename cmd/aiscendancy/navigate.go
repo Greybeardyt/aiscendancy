@@ -48,6 +48,10 @@ func (n *navPick) at(e *game.Empire, star int) {
 	if star < 0 {
 		return
 	}
+	if game.AtDestination(n.ship, star) {
+		// Already there is not a refusal: a group still sends the others.
+		return
+	}
 	n.route, n.err = e.Route(n.ship, star)
 	if n.err == nil {
 		n.lanes, n.days = e.RouteLanes(n.ship, n.route)
@@ -98,36 +102,26 @@ func (s *starmapScreen) navClick(a *app, star int) error {
 	}
 	// Several ships standing together go as a convoy (game.Convoy): the
 	// same path, regrouping at every stop, at the slowest one's pace.
-	okN, firstErr := a.e.Convoy(ships, star)
+	okN, already, firstErr := a.e.Convoy(ships, star)
 	var last *game.Starship
 	for _, sh := range ships {
 		if sh.Order.Kind == game.GoToSystem && sh.Order.Star == star {
 			last = sh
 		}
 	}
-	if okN == 0 {
-		if firstErr != nil {
-			a.toastFor(firstErr.Error(), true)
-		}
-	} else {
-		a.uiOK()
-		switch {
-		case firstErr != nil:
-			a.toastFor(firstErr.Error(), true)
-		case okN > 1 && last != nil && last.Convoy != 0:
-			a.toastFor(fmt.Sprintf("%d ships sent to %s as a convoy", okN, a.e.StarLabel(star)), false)
-		case okN > 1:
-			a.toastFor(fmt.Sprintf("%d ships sent to %s", okN, a.e.StarLabel(star)), false)
-		}
+	convoy := okN > 1 && last != nil && last.Convoy != 0
+	msg, bad := convoySentToast(a.e, star, okN, already, firstErr, len(ships), convoy)
+	if msg != "" {
+		a.toastFor(msg, bad)
 	}
-	err := firstErr
 	if okN > 0 {
-		err = nil
+		a.uiOK()
 	}
+	sent := okN > 0 || already > 0
 	if perr := a.pop(); perr != nil {
 		return perr
 	}
-	if err == nil {
+	if sent {
 		if last == nil {
 			last = n.ship
 		}
@@ -149,7 +143,53 @@ func (n *navPick) line(e *game.Empire) (string, bool) {
 	if n.err != nil {
 		return n.err.Error(), true
 	}
+	if game.AtDestination(n.ship, n.star) {
+		return fmt.Sprintf("%s: already there", e.StarLabel(n.star)), false
+	}
 	return fmt.Sprintf("%s: %d lane%s, ~%s", e.StarLabel(n.star), len(n.route), plural(len(n.route)), dayCount(n.days)), false
+}
+
+// convoySentToast is the pick map's result line. Ships that can go are
+// sent; ships already at dest stay put; ships that cannot route are
+// skipped. Mixed results read like "2 ships en route, 1 already there".
+func convoySentToast(e *game.Empire, dest, ok, already int, first error, n int, convoy bool) (string, bool) {
+	skipped := n - ok - already
+	if ok == 0 && already == 0 {
+		if first != nil {
+			return first.Error(), true
+		}
+		return "", false
+	}
+	if already == 0 && skipped == 0 {
+		switch {
+		case ok > 1 && convoy:
+			return fmt.Sprintf("%d ships sent to %s as a convoy", ok, e.StarLabel(dest)), false
+		case ok > 1:
+			return fmt.Sprintf("%d ships sent to %s", ok, e.StarLabel(dest)), false
+		}
+		return "", false
+	}
+	var parts []string
+	if ok == 1 {
+		parts = append(parts, "1 ship en route")
+	} else if ok > 1 {
+		parts = append(parts, fmt.Sprintf("%d ships en route", ok))
+	}
+	if already == 1 {
+		parts = append(parts, "1 already there")
+	} else if already > 1 {
+		parts = append(parts, fmt.Sprintf("%d already there", already))
+	}
+	if skipped == 1 {
+		parts = append(parts, "1 cannot go")
+	} else if skipped > 1 {
+		parts = append(parts, fmt.Sprintf("%d cannot go", skipped))
+	}
+	s := parts[0]
+	for _, p := range parts[1:] {
+		s += ", " + p
+	}
+	return s, false
 }
 
 // navText writes the pick mode's lines: the hint on the map's top, the

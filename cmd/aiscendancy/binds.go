@@ -61,6 +61,7 @@ const (
 	bindTreeTable
 	bindResCurrent
 	bindAutoAttack
+	bindLeaveOrbit
 	numBinds
 )
 
@@ -109,6 +110,7 @@ var bindMeta = [numBinds]bindInfo{
 	bindTreeTable:   {"tree-table", "Research table / tree", ctxResearch},
 	bindResCurrent:  {"research-current", "Select current topic", ctxResearch},
 	bindAutoAttack:  {"auto-attack", "Auto-attack on / off", ctxSystem},
+	bindLeaveOrbit:  {"leave-orbit", "Leave orbit", ctxSystem | ctxLists},
 }
 
 type keymap [numBinds]ebiten.Key
@@ -146,6 +148,7 @@ func defaultKeymap() keymap {
 		bindTreeTable:   ebiten.KeyT,
 		bindResCurrent:  ebiten.KeyB,
 		bindAutoAttack:  ebiten.KeyK,
+		bindLeaveOrbit:  ebiten.KeyL,
 	}
 }
 

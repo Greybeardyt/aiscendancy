@@ -241,20 +241,43 @@ func (s *systemScreen) showTab(t int) {
 }
 
 // listClick is a left press on the lists: a row's body clicked in the
-// view, or for a ship in orbit (hidden from the view) its planet's
-// screen. A Ctrl or Shift click on a player ship (in orbit included)
-// toggles or takes the range instead of opening the planet.
+// view. A ship in orbit (hidden from the view) is selected like one in
+// space (the lists stay up); a second click within fleetDblTicks on the
+// same orbiting ship selects every friendly ship in that orbit; a later
+// click on the same sole selection opens its planet dialog, as a plain
+// click on a foreign ship in orbit still does. Ctrl or Shift toggles
+// or takes the range, in orbit included.
 func (s *systemScreen) listClick(a *app, x, y float64) {
 	b := s.listAt(x, y)
 	switch {
 	case b == nil:
 	case orbitHidden(b) && b.kind == shipBody && s.selectable(b) && (ctrlDown() || shiftDown()):
 		s.clickList(a, b)
+	case orbitHidden(b) && b.kind == shipBody && s.selectable(b):
+		s.clickOrbitRow(a, b)
 	case orbitHidden(b):
 		a.uiClick()
 		a.push(s.orbitScreen(b))
 	default:
 		s.clickList(a, b)
+	}
+}
+
+// clickOrbitRow is a plain click on a player ship in orbit in the lists.
+func (s *systemScreen) clickOrbitRow(a *app, b *body) {
+	sh := b.ship
+	switch {
+	case s.orbitDbl(sh):
+		s.selectOrbit(a, sh)
+		s.orbitClickShip = nil
+	case s.sel == sh && len(s.group) == 0 && !s.orbitDbl(sh) && (s.orbitClickShip != sh || s.tick-s.orbitClickAt > fleetDblTicks):
+		a.uiClick()
+		a.push(s.orbitScreen(b))
+	default:
+		s.markOrbitClick(sh)
+		s.setOnly(sh, true)
+		s.groupAt = sh
+		a.uiClick()
 	}
 }
 
@@ -491,6 +514,10 @@ func (s *systemScreen) listsText(e *game.Empire, frame *ebiten.Image) {
 				}
 			}
 			ui.Print(frame, fitWidth(l, x1-lx, smallFace), smallFace, lx, y+float64(i)*lh, c)
+			if i == 0 && b.kind == shipBody && b.owner == s.player && b.ship != nil {
+				tw := ui.Width(fitWidth(l, x1-lx, smallFace), smallFace)
+				drawModuleTags(frame, moduleTags(b.ship.Design), lx+tw+8, y, x1)
+			}
 		}
 	}
 	if t == planetsTab && !knows(e, s.star) {
