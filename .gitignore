@@ -8,9 +8,7 @@ ASCEND00
 ASCEND01
 ASCEND02
 
-# Audio, video and assets ripped or recorded from the original game.
-# The program may load an optional voiceover/intro_vo.ogg beside the
-# executable; the file itself must not be in this repository.
+# Audio, video and assets ripped from the original game.
 *.ogg
 *.wav
 *.mp3
@@ -19,6 +17,10 @@ ASCEND02
 *.voc
 voiceover/
 /sfx
+
+# James's introduction voice-over (his recording). A build should copy
+# voiceover/ next to the executable; raw takes stay out.
+!voiceover/intro_vo.ogg
 
 # Disc images of the original game.
 *.iso

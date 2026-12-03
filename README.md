@@ -43,7 +43,7 @@ Planets in the system view are drawn smaller, and stars a little larger, so the 
 
 ### Introduction voice-over
 
-The introduction can play an optional voice-over if you place a file at `voiceover/intro_vo.ogg` next to the program. The file is **not** included in this repository or in the remake binary. If it is missing, the intro plays as usual, with no error message.
+The introduction can play an optional voice-over from `voiceover/intro_vo.ogg` next to the program. That file is in this repository (James's recording; it is not baked into the binary). After you build, copy the `voiceover/` folder next to the executable. If the file is missing, the intro plays as usual, with no error message.
 
 When the file is present and the setting is on, it starts with the first frame of the movie. The intro uses a locked mix (music and voice each at a fixed level) so your usual sliders don't throw it off, and the music ducks under the speech, then comes back between lines. The last title frame is held until the take finishes, so the closing line can land on the title. Your everyday volume settings return when the movie ends. A click or most keys still skip back to the menu; F3 and F12 remain available during the intro. You can turn the voice-over off in Settings.
 
@@ -213,7 +213,7 @@ In the game:
 - Space or the mouse's forward button ends the day; hold Space to keep days passing.
 - Esc opens the game menu on the map, or goes back on other screens.
 - F5 saves and F9 loads. F2 opens Settings (sound, video and controls). F3 toggles the music. F11 or Alt+Enter toggles fullscreen.
-- Optional introduction voice-over: put `voiceover/intro_vo.ogg` next to the executable.
+- Optional introduction voice-over: `voiceover/intro_vo.ogg` is in this repository; copy the `voiceover/` folder next to the executable.
 
 ## What is in it
 
