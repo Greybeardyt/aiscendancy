@@ -52,3 +52,7 @@ docs/third-party/
 
 # The app icon (an original greybord image, not the 1995 game's art).
 !cmd/aiscendancy/icon/*.png
+
+# HD upscales of the 1995 race portraits, shipped in hd/ next to the exe.
+!hd/portraits/*.png
+!hd/portraits/large/*.png

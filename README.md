@@ -121,9 +121,11 @@ The colony screen shows a **SHIPYARDS** box with one row per Shipyard: each ship
 
 The colony screen has a small grid of icons on the right, under the planet-wide project buttons: the surface buildings you last started or queued, most recent first (8 at most, kept across colonies and games as `"recent-builds"` in aiscendancy.json). Click one to arm it (a soft blue frame), then click as many squares as you like: each accepting square starts it or queues it, exactly as the square's own build menu would. Click the armed icon again, right click or press Esc to stop. A faded icon has no free square that takes it here; hovering shows its name and why. The queue stack under it gives up a few rows to make room.
 
-### HD race portraits and the Original art setting
+### HD race portraits, title backdrop and the Original art setting
 
-The race portraits and the large race pictures can be drawn from 4x upscaled copies of the original art. The game reads them at run time from `hd/portraits/<Species>.png` and `hd/portraits/large/<Species>.png` next to the exe. They are not in this repository or the exe, because they're derived from the 1995 art. Each one is drawn smoothly at the original's exact size and position. If a file is missing, the game draws the original instead.
+The race portraits and the large race pictures are 4x upscales of the original 1995 art. They live in this repository at `hd/portraits/<Species>.png` and `hd/portraits/large/<Species>.png`. After you build, copy the `hd/` folder next to the executable (a release should ship it there too). The game reads them at run time and draws each one smoothly at the original's exact size and position. If a file is missing, it draws the original instead.
+
+The title screen's HD backdrop is a painting after the 1995 title, at `cmd/aiscendancy/art/title-hd.jpg`. It is embedded in the binary. The menu frame and the ASCENDANCY lettering are still taken from your own game files at load.
 
 **Settings → Video → Original art** (`"original-art"` in aiscendancy.json, off by default) switches back to the original portraits, large pictures and title backdrop. It takes effect immediately.
 
