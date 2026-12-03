@@ -528,6 +528,9 @@ func (a *app) goLastSystem() error {
 // after the window blit, and on a pillarboxed screen, the 4:3 content
 // (settings and the key help stay in full-canvas space).
 func (a *app) mouse() (float64, float64) {
+	if testCursor != nil {
+		return testCursor()
+	}
 	if a.fullFrameOverlay() {
 		return a.logicalMouse()
 	}

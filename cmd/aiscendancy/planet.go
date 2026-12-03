@@ -10,7 +10,6 @@ import (
 	"strings"
 
 	"github.com/hajimehoshi/ebiten/v2"
-	"github.com/hajimehoshi/ebiten/v2/inpututil"
 	"github.com/hajimehoshi/ebiten/v2/vector"
 
 	"github.com/rewk/aiscendancy/assets"
@@ -151,6 +150,11 @@ type planetScreen struct {
 	recent   []recentButton
 	qRows    int
 	recentOn game.Item
+	// orbitClickShip / orbitClickAt are the last plain click on an
+	// orbiting ship (double-click and the later click that opens its
+	// dialog), in this screen's ticks.
+	orbitClickShip *game.Starship
+	orbitClickAt   int
 }
 
 func newPlanetScreen(star, planet int) *planetScreen {
@@ -261,7 +265,7 @@ func (s *planetScreen) leftClick(a *app) (screen, error) {
 	case s.placing() && (s.cellOK || s.slotOK):
 		return nil, s.placeClick(a)
 	case onShip && o.own != nil:
-		s.clickShip(o)
+		s.clickShip(a, o)
 		return nil, nil
 	case s.xOn && s.cancelShown():
 		s.askCancel()
@@ -617,16 +621,30 @@ func (s *planetScreen) Update(a *app) error {
 	if s.pick != nil { // the hover stays where the picker opened
 		return s.pick.update(a, s)
 	}
-	if s.placing() && inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonRight) {
+	if s.placing() && mouseJustPressed(ebiten.MouseButtonRight) {
 		s.rightClick()
 		return nil
 	}
 	if onSpeciesKey(a, a.bindDown(bindSpecies)) {
 		return nil
 	}
+	if sys := s.sysUnder(a); sys != nil {
+		if a.bindDown(bindLeaveOrbit) {
+			if err := sys.leaveOrbit(a); err != nil {
+				s.msg, s.msgUntil = err.Error(), s.tick+60
+			} else {
+				s.refresh(a)
+			}
+			return nil
+		}
+		if ctrlDown() && keyJustPressed(ebiten.KeyA) {
+			s.selectThisOrbit(a, sys)
+			return nil
+		}
+	}
 	x, y := a.mouse()
 	s.hoverAt(a, x, y)
-	if !inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) {
+	if !mouseJustPressed(ebiten.MouseButtonLeft) {
 		return nil
 	}
 	push, err := s.leftClick(a)

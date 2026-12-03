@@ -109,10 +109,21 @@ func (s *systemScreen) drawCombatButtons(a *app, frame *ebiten.Image) {
 	}
 }
 
-// selectAll selects every player ship here out of the lanes, in orbit
-// too (they can be sent anywhere; in orbit they do not fire), the lists
-// staying up as after a Ctrl+click; none: a note.
+// selectAll is Ctrl+A (or the banner's button). With an orbit context —
+// a selected planet, or a selection that is all in one orbit — it
+// selects every friendly ship in that orbit. Otherwise it selects every
+// player ship here out of the lanes, in orbit too (they can be sent
+// anywhere; in orbit they do not fire). The lists stay up as after a
+// Ctrl+click; none: a note.
 func (s *systemScreen) selectAll(a *app) {
+	if sh, ok := s.orbitContext(); ok {
+		if sh == nil {
+			s.fail(errors.New("no ship of ours in this orbit"))
+			return
+		}
+		s.selectOrbit(a, sh)
+		return
+	}
 	var ships []*game.Starship
 	for i := range s.bodies {
 		b := &s.bodies[i]
@@ -128,6 +139,42 @@ func (s *systemScreen) selectAll(a *app) {
 	s.setOnly(ships[0], true)
 	s.group, s.groupAt = ships[1:], ships[0]
 	s.note(fmt.Sprintf("%d ship%s selected", len(ships), plural(len(ships))))
+}
+
+// orbitContext is a selected planet or a selection that is all parked
+// in one orbit here. ok is false when there is no such context (Ctrl+A
+// then takes every ship in the system). sh is one ship in that orbit,
+// or nil when the planet's orbit is empty.
+func (s *systemScreen) orbitContext() (sh *game.Starship, ok bool) {
+	if s.psel != nil {
+		return s.firstInOrbitOf(s.psel), true
+	}
+	if s.sel == nil || s.sel.Lane >= 0 || s.sel.Orbit < 0 || s.sel.Star != s.star {
+		return nil, false
+	}
+	for _, p := range s.selectedShips() {
+		if p == nil || p.Lane >= 0 || p.Orbit != s.sel.Orbit || p.Star != s.star {
+			return nil, false
+		}
+	}
+	return s.sel, true
+}
+
+// firstInOrbitOf is one player ship parked in p's orbit at this star.
+func (s *systemScreen) firstInOrbitOf(p *game.Planet) *game.Starship {
+	if p == nil || s.e == nil {
+		return nil
+	}
+	for i := range s.bodies {
+		b := &s.bodies[i]
+		if !s.selectable(b) || b.ship.Lane >= 0 || b.ship.Orbit < 0 || b.ship.Star != s.star {
+			continue
+		}
+		if s.e.Planet(s.star, b.ship.Orbit) == p {
+			return b.ship
+		}
+	}
+	return nil
 }
 
 // ctrlPick is a Ctrl+click at (x, y) in the view on a player ship: it

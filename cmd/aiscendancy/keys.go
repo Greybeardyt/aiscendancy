@@ -30,6 +30,15 @@ var keyJustPressed = inpututil.IsKeyJustPressed
 // fake a hold (Space's auto-repeat).
 var keyPressed = ebiten.IsKeyPressed
 
+// mouseJustPressed is inpututil.IsMouseButtonJustPressed behind a seam:
+// the tests swap it to fake a press. The system lists and the planet
+// screen act on the press, not the release.
+var mouseJustPressed = inpututil.IsMouseButtonJustPressed
+
+// testCursor, when set, is the cursor in native px (app.mouse); tests
+// set it so a click can be driven through Update.
+var testCursor func() (float64, float64)
+
 type keyRow struct{ keys, what string }
 
 type keySection struct {
@@ -99,7 +108,7 @@ func keyTableFor(km keymap) []keySection {
 			{k(bindBack), "as right click; none left: menu"},
 		}},
 		{keysPlanet, []keyRow{
-			{"click", "build, a structure's or ship's dialog"},
+			{"click", "build; ship: select, later: dialog"},
 			{"click the project panel", "build on several squares"},
 			{"right click, Esc", "close the picker; end placing"},
 			{"click outside, Esc", "close a dialog"},

@@ -9,7 +9,6 @@ import (
 	"strings"
 
 	"github.com/hajimehoshi/ebiten/v2"
-	"github.com/hajimehoshi/ebiten/v2/inpututil"
 	"github.com/hajimehoshi/ebiten/v2/vector"
 
 	"github.com/rewk/aiscendancy/assets"
@@ -792,7 +791,7 @@ func (s *systemScreen) Update(a *app) error {
 	focal := s.cam.Focal
 	x, y, click := steer(a, &s.cam, &s.drag, sysArea)
 	_, wy := ebiten.Wheel()
-	press := inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft)
+	press := mouseJustPressed(ebiten.MouseButtonLeft)
 	wheeled, newsPress := false, false
 	s.news.hover = -1
 	if s.newsOn() {
@@ -841,7 +840,7 @@ func (s *systemScreen) Update(a *app) error {
 	if ctrlDown() && keyJustPressed(ebiten.KeyA) {
 		s.selectAll(a)
 	}
-	if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonRight) {
+	if mouseJustPressed(ebiten.MouseButtonRight) {
 		s.rightClick()
 	}
 	s.moveTrack(x, y)

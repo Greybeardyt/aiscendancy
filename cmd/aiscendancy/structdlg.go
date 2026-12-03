@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	"github.com/hajimehoshi/ebiten/v2"
-	"github.com/hajimehoshi/ebiten/v2/inpututil"
 
 	"github.com/rewk/aiscendancy/game"
 	"github.com/rewk/aiscendancy/ui"
@@ -232,7 +231,7 @@ func (s *planetScreen) press(a *app, k dlgAct) (screen, error) {
 
 // dlgUpdate reads the dialog's input: Esc is planetScreen.cancel's.
 func (s *planetScreen) dlgUpdate(a *app) error {
-	if !inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) {
+	if !mouseJustPressed(ebiten.MouseButtonLeft) {
 		return nil
 	}
 	x, y := a.mouse()

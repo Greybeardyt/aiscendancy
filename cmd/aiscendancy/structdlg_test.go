@@ -194,8 +194,9 @@ func TestStructDlgPress(t *testing.T) {
 }
 
 // Another empire's ship drawn in a free orbit slot takes no click: the
-// slot's own click goes through (here the picker opens); the player's
-// own ship there is selected.
+// slot's own click goes through (here the picker opens); a plain click
+// on the player's own ship there selects it, and a later click opens
+// its dialog.
 func TestForeignShipSlotClick(t *testing.T) {
 	g := game.NewGame(1, []game.Species{game.Snovemdomas, game.Orfa}, game.Average)
 	a := testApp(g)
@@ -222,8 +223,13 @@ func TestForeignShipSlotClick(t *testing.T) {
 	os = s.orbitShips(a)
 	x, y = slotCentre(os[0].slot)
 	s.hoverAt(a, x, y)
-	if push, err := s.leftClick(a); push != nil || err != nil || s.pick != nil || s.dlg == nil || s.dlg.ship != mine {
-		t.Errorf("click on my ship: %#v %v, picker %v, dialog %+v", push, err, s.pick, s.dlg)
+	if push, err := s.leftClick(a); push != nil || err != nil || s.pick != nil || s.dlg != nil {
+		t.Errorf("plain click on my ship: %#v %v, picker %v, dialog %+v", push, err, s.pick, s.dlg)
+	}
+	s.tick += fleetDblTicks + 1
+	s.hoverAt(a, x, y)
+	if push, err := s.leftClick(a); push != nil || err != nil || s.dlg == nil || s.dlg.ship != mine {
+		t.Errorf("later click on my ship: %#v %v, dialog %+v", push, err, s.dlg)
 	}
 }
 

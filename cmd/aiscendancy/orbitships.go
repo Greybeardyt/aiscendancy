@@ -144,11 +144,80 @@ func (s *planetScreen) ownHere(a *app, sh *game.Starship) bool {
 	return a.g != nil && slices.Contains(a.e.Ships, sh) && inOrbitOf(sh, s.star, s.idx)
 }
 
-// clickShip is a click on slot k holding o: the player's ship's dialog.
-func (s *planetScreen) clickShip(o orbitShip) {
-	if o.own != nil {
-		s.openShipDlg(o.own)
+// clickShip is a click on a slot holding the player's ship o: a plain
+// click selects it (the dialog stays closed), Ctrl+click adds or drops
+// it, a double-click selects every friendly ship in this orbit, and a
+// later click on the same lone selection opens its dialog.
+func (s *planetScreen) clickShip(a *app, o orbitShip) {
+	sh := o.own
+	if sh == nil {
+		return
 	}
+	sys := s.sysUnder(a)
+	switch {
+	case ctrlDown():
+		if sys != nil {
+			sys.toggleGroup(sh)
+			sys.groupAt = sh
+			sys.listTab = shipsTab
+		}
+		if a != nil {
+			a.uiClick()
+		}
+	case s.orbitDbl(sh):
+		if sys != nil {
+			sys.selectOrbit(a, sh)
+		}
+		s.orbitClickShip = nil
+	case s.orbitClickShip == sh && s.tick-s.orbitClickAt > fleetDblTicks &&
+		(sys == nil || (sys.sel == sh && len(sys.group) == 0)):
+		s.openShipDlg(sh)
+	default:
+		s.orbitClickShip, s.orbitClickAt = sh, s.tick
+		if sys != nil {
+			sys.setOnly(sh, true)
+			sys.groupAt = sh
+			sys.listTab = shipsTab
+		}
+		if a != nil {
+			a.uiClick()
+		}
+	}
+}
+
+// orbitDbl reports a second click on the same orbiting ship within the
+// fleet list's double-click window, in this screen's ticks.
+func (s *planetScreen) orbitDbl(sh *game.Starship) bool {
+	return sh != nil && s.orbitClickShip == sh && s.tick-s.orbitClickAt <= fleetDblTicks
+}
+
+// sysUnder is the system screen under this planet (the usual stack:
+// system, then planet), nil when this screen was opened alone.
+func (s *planetScreen) sysUnder(a *app) *systemScreen {
+	if a == nil {
+		return nil
+	}
+	for i := len(a.stack) - 2; i >= 0; i-- {
+		if sys, ok := a.stack[i].(*systemScreen); ok && sys.star == s.star {
+			return sys
+		}
+	}
+	return nil
+}
+
+// selectThisOrbit is Ctrl+A on the planet screen: every friendly ship
+// in this orbit, on the system screen under it.
+func (s *planetScreen) selectThisOrbit(a *app, sys *systemScreen) {
+	if sys == nil {
+		return
+	}
+	for _, o := range s.orbitShips(a) {
+		if o.own != nil {
+			sys.selectOrbit(a, o.own)
+			return
+		}
+	}
+	s.msg, s.msgUntil = "no ship of ours in this orbit", s.tick+60
 }
 
 // Text button sizes (the species screen's): a bigFace label plus
@@ -516,11 +585,12 @@ func (s *planetScreen) slotShipText(a *app, o orbitShip) string {
 	if o.own == nil {
 		return fmt.Sprintf("orbit %d - %s ship, %s hull", o.slot, o.species, o.hull)
 	}
-	return fmt.Sprintf("orbit %d - %s (%s) (click: its dialog)", o.slot, o.own.Name, o.own.Design.Name)
+	return fmt.Sprintf("orbit %d - %s (%s) (click: select; 2-click: all in orbit)", o.slot, o.own.Name, o.own.Design.Name)
 }
 
 // drawOrbitShips paints each orbit ship's hull fitted to its slot.
 func (s *planetScreen) drawOrbitShips(a *app, sc *ebiten.Image) {
+	sys := s.sysUnder(a)
 	for _, o := range s.orbitShips(a) {
 		x, y := slotCentre(o.slot)
 		sp := a.spr(shipBank(o.species), int(o.hull))
@@ -533,6 +603,10 @@ func (s *planetScreen) drawOrbitShips(a *app, sc *ebiten.Image) {
 			op.GeoM.Translate(x-k*(float64(sp.Offset.X)+w/2), y-k*(float64(sp.Offset.Y)+h/2))
 			op.Filter = ebiten.FilterLinear
 			sp.Draw(sc, &op)
+		}
+		if o.own != nil && sys != nil && sys.isSelected(o.own) {
+			r := rect{int(x) - slotHalf, int(y) - slotHalf, int(x) + slotHalf, int(y) + slotHalf}
+			strokeRect(sc, r, selLine)
 		}
 	}
 }

@@ -180,12 +180,27 @@ func pickShip(t *testing.T, a *app, s *planetScreen, o orbitShip) (screen, error
 	return s.leftClick(a)
 }
 
-// A click on the player's ship in its slot selects it and opens its
-// dialog, every time; another empire's does nothing. The bar follows the
-// ship (Invade for the invader, Abandon for the colony ship over the
-// foe's colony and for the Gunboat); a click outside the box or Esc
-// closes it, the selection kept; the dialog stays up with no colony of
-// the player's here, and closes with the selection once the ship left.
+// openShipSlot is a later click after the double-click window: the
+// ship's dialog. A plain first click must not open it.
+func openShipSlot(t *testing.T, a *app, s *planetScreen, o orbitShip) (screen, error) {
+	t.Helper()
+	if _, err := pickShip(t, a, s, o); err != nil {
+		return nil, err
+	}
+	if s.dlg != nil {
+		t.Fatal("plain click opened the ship dialog")
+	}
+	s.tick += fleetDblTicks + 1
+	return pickShip(t, a, s, o)
+}
+
+// A plain click on the player's ship in its slot selects it and does
+// not open its dialog; a later click after the double-click window
+// opens it. Another empire's does nothing. The bar follows the ship
+// (Invade for the invader, Abandon for the colony ship over the foe's
+// colony and for the Gunboat); a click outside the box or Esc closes
+// it, the selection kept; the dialog stays up with no colony of the
+// player's here, and closes with the selection once the ship left.
 func TestOrbitShipSelect(t *testing.T) {
 	a, s, inv, col := invadeApp(t)
 	g := a.g
@@ -212,8 +227,16 @@ func TestOrbitShipSelect(t *testing.T) {
 		gun:    {dlgLeaveOrbit, dlgAbandon, dlgShow, dlgCancel},
 	}
 	for i, sh := range []*game.Starship{inv, colony, gun} {
-		for again := range 2 { // selected already: the dialog opens all the same
-			if push, err := pickShip(t, a, s, os[i]); push != nil || err != nil {
+		for again := range 2 { // a later click opens the dialog again
+			var push screen
+			var err error
+			if again == 0 {
+				push, err = openShipSlot(t, a, s, os[i])
+			} else {
+				// The window has already passed; this click is the later one.
+				push, err = pickShip(t, a, s, os[i])
+			}
+			if push != nil || err != nil {
 				t.Fatalf("%s: push %T, err %v", sh.Name, push, err)
 			}
 			if s.dlg == nil || s.dlg.ship != sh || !slices.Equal(s.dlgActs(a), acts[sh]) || !slices.Equal(acts[sh], shipDlgWant(a, sh)) {
@@ -230,7 +253,7 @@ func TestOrbitShipSelect(t *testing.T) {
 				t.Errorf("click outside: dialog %+v", s.dlg)
 			}
 		}
-		if !strings.Contains(s.slotShipText(a, os[i]), "(click: its dialog)") {
+		if !strings.Contains(s.slotShipText(a, os[i]), "(click: select;") {
 			t.Errorf("slot text %q", s.slotShipText(a, os[i]))
 		}
 	}
@@ -756,7 +779,7 @@ func TestSettlingFollowsTheShip(t *testing.T) {
 	if len(os) != 2 || os[0].own != first || os[1].own != second {
 		t.Fatalf("orbit %+v", os)
 	}
-	if push, err := pickShip(t, a, s, os[0]); push != nil || err != nil || s.col != nil || s.dlg == nil || s.dlg.ship != first {
+	if push, err := openShipSlot(t, a, s, os[0]); push != nil || err != nil || s.col != nil || s.dlg == nil || s.dlg.ship != first {
 		t.Fatalf("click: %T %v, col %v, dialog %+v", push, err, s.col, s.dlg)
 	}
 	if a.e.CanFound(first) != nil || !slices.Equal(s.dlgActs(a), []dlgAct{dlgLeaveOrbit, dlgCreateColony, dlgShow, dlgCancel}) || !slices.Equal(s.dlgActs(a), shipDlgWant(a, first)) {
@@ -765,7 +788,7 @@ func TestSettlingFollowsTheShip(t *testing.T) {
 	if _, err := s.press(a, dlgCreateColony); err != nil || s.settler != first || s.dlg != nil {
 		t.Fatalf("colonise: %v, settler %v, dialog %+v", err, s.settler, s.dlg)
 	}
-	pickShip(t, a, s, os[1])
+	openShipSlot(t, a, s, os[1])
 	s.refresh(a)
 	if s.dlg == nil || s.dlg.ship != second || s.settler != nil {
 		t.Fatalf("another ship's dialog: %+v, settler %v", s.dlg, s.settler)
