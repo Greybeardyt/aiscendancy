@@ -1,41 +1,32 @@
-# Windows installer (source only)
+# Windows installer
 
-This folder holds the source for a Windows installer of the remake. It
-does **not** include the original Ascendancy game, any `.COB` files,
-any built `.exe`, or any voice-over audio.
+This folder holds the source and a rebuild script for the Windows
+installer of the remake. It does **not** include the original Ascendancy
+game or any `.COB` files. Built `AIscendancy-Setup.exe` is not committed;
+it is attached to a [GitHub Release](https://github.com/Greybeardyt/aiscendancy/releases).
 
-The installer looks first for an installed copy of Ascendancy. If it
-cannot find one, it can use a CD or a disc image (`.iso`, `.bin`/`.cue`,
-`.img` or `.mdf`). It copies `ASCEND00.COB`, `ASCEND01.COB` and
+The installer looks first for an installed copy of Ascendancy (typical
+GOG and Steam folders, and the Windows registry). If it cannot find one,
+it can use a CD or a disc image (`.iso`, `.bin`/`.cue`, `.img` or `.mdf`).
+From a disc or image it copies `ASCEND00.COB`, `ASCEND01.COB` and
 `ASCEND02.COB` into the remake's own folder, so the disc is not needed
-after setup.
+after setup. A GOG or Steam install is left in place; the remake points
+at it. The installer also ships the HD portraits (`hd/`) and the intro
+voice-over (`voiceover/intro_vo.ogg`) from this repository.
 
-## What to put in `payload/`
+## Rebuild
 
-Build these yourself; do not commit them:
+You need Go 1.24 or later and [NSIS](https://nsis.sourceforge.io/)
+(Debian/Ubuntu: `sudo apt install nsis nsis-common`). From the
+repository root:
 
-- `payload/aiscendancy.exe` — the remake, built with
-  `CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -o installer/payload/aiscendancy.exe ./cmd/aiscendancy`
-- `payload/LICENSE.txt` — a copy of the repository's `LICENSE`
-- `payload/README.txt` — a short note for players (you can write one)
-- `payload/README-upstream.md` — optional; a copy of the repository README
+```bash
+./installer/build.sh
+```
 
-Optionally, if you have your own introduction voice-over, you may add
-`payload/voiceover/intro_vo.ogg`. The installer includes it only when
-that file is present. Do not commit the audio.
-
-## Build
-
-1. Build the remake into `payload/` as above.
-2. Build the helper (a small Go program, no original data inside it):
-
-   ```bash
-   CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -o extract-cobs.exe ./extract-cobs
-   ```
-
-3. Compile `setup.nsi` with [NSIS](https://nsis.sourceforge.io/). The
-   script expects `extract-cobs.exe` next to `setup.nsi`, and the files
-   listed above under `payload/`.
+That writes `installer/AIscendancy-Setup.exe` (gitignored). The script
+refuses to run if any original `.COB` files or raw `.wav` takes are under
+`installer/`.
 
 `extract-cobs` can also be run on its own:
 

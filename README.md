@@ -4,7 +4,64 @@ This is **greybord**'s public fork of [rewk/aiscendancy](https://github.com/rewk
 
 *Ascendancy* (The Logic Factory, 1995) is a space 4X for DOS. The remake is inspired by the original rather than identical to it. The game's rules are reimplemented from its own data tables. The interface is redone to show in one place what the original spreads over several screens: sortable lists, build queues, a log, a research tree. Some additions are not in the original: multi-hop routes for ships and population transport by ship.
 
-**You need your own copy of the original game.** This repository does not include Ascendancy's data, art, music, intro video, or any voice-over audio. The program reads the art, the texts and the music from the original archives, `ascend00.cob`, `ascend01.cob` and `ascend02.cob`. You can point it at an installed copy, or use the Windows installer in this fork, which can also take those files from a CD or a disc image.
+**You need your own copy of the original 1995 game.** This repository does not include Ascendancy's original data, art, music or intro video. Players bring their own copy (GOG, Steam, a CD, or a disc image). The remake reads the pictures, texts, music and intro movie from the original archives `ASCEND00.COB`, `ASCEND01.COB` and `ASCEND02.COB`. You do not need separate CD audio tracks; those archives are enough.
+
+## Getting started
+
+### Download the installer (the usual way)
+
+This is the intended way to play on Windows.
+
+1. Buy or already own *Ascendancy* (GOG or Steam are fine, as is a CD or a disc image).
+2. Download **AIscendancy-Setup.exe** from the [Releases](https://github.com/Greybeardyt/aiscendancy/releases) page.
+3. Run it. Windows may show a SmartScreen box saying "Windows protected your PC". That is expected for an unsigned installer. Click **More info**, then **Run anyway**.
+4. The installer looks for an installed copy first (typical GOG and Steam folders, and the Windows registry). If it does not find one, browse to:
+   - the folder that holds `ASCEND00.COB`, `ASCEND01.COB` and `ASCEND02.COB` (sometimes that is a subfolder such as `ASCEND` or `GAME` under the GOG or Steam install, not the install root), or
+   - a disc image (`.iso`, `.bin`, `.cue`, `.img` or `.mdf`), or
+   - the CD drive (you can also double-click an `.iso` in Windows to mount it, then pick that drive).
+5. Finish the install and start the game from the desktop or Start menu shortcut.
+
+If you pointed it at a CD or a disc image, the three archives are copied into the remake folder, so you do not need the disc afterwards. A GOG or Steam install is left where it is; the remake just points at it. Your original game is never changed.
+
+### Or build from source
+
+You need [Go](https://go.dev/dl/) 1.24 or later.
+
+On Windows, Ebiten needs no C compiler. In a terminal, from the repository:
+
+```bat
+go build -o aiscendancy.exe ./cmd/aiscendancy
+aiscendancy.exe -game C:\path\to\Ascend
+```
+
+On Linux you also need a C compiler and the libraries Ebiten links against (see [Ebiten's install guide](https://ebitengine.org/en/documents/install.html), or the Debian packages listed under "Build and run on Linux" below):
+
+```bash
+go build -o aiscendancy ./cmd/aiscendancy
+./aiscendancy -game /path/to/Ascend
+```
+
+`-game` must be the folder that *directly* contains the three `.COB` files. You can also:
+
+- set the `ASCEND_DIR` environment variable to that folder, or
+- put a `"game"` path in `aiscendancy.json` in the folder you start the program from (copy `aiscendancy.json.example` to begin; in JSON, double the backslashes: `{ "game": "C:\\GOG Games\\Ascendancy\\ASCEND" }`), or
+- if you set neither, the program looks in `%USERPROFILE%\dosbox\Ascend` on Windows, or `~/dosbox/Ascend` on Linux.
+
+After you build, copy the `hd/` and `voiceover/` folders from the repository next to the executable, so the HD portraits and the intro voice-over are found. (The HD title art is already built into the program.)
+
+The installer source, and a script that rebuilds `AIscendancy-Setup.exe`, are in `installer/` (`./installer/build.sh`). The installer never bundles the original `.COB` files.
+
+### If the game files are not found
+
+There is no in-game folder picker. If the remake cannot see the archives, it exits at once with a message such as `no ascend*.cob in C:\Users\you\dosbox\Ascend`. On Windows that message can flash in a console and vanish; run the program from a terminal to read it.
+
+- Check that `-game`, `ASCEND_DIR`, or the `"game"` key in `aiscendancy.json` points at the folder that actually holds the three `.COB` files, not only the GOG or Steam root if they live in a subfolder.
+- `aiscendancy.json` is read from the current working directory, so start the program from the folder that contains that file (the installer shortcuts already do this).
+- Use the [Windows installer](https://github.com/Greybeardyt/aiscendancy/releases) if you would rather browse to the folder or image in a window.
+
+### What this fork adds
+
+On top of the upstream remake, this **greybord** build includes HD race portraits and title art (with an Original art switch in Settings), the introduction voice-over, the Hard AI option on the new-game screen, a recently built bar on the colony screen, Build all for every free shipyard, combat skip (next round / skip to 30), orbit multi-select (plain click, Ctrl+click, Ctrl+A, double-click, then L to leave orbit), COL and INV tags on the fleet list, auto-attack, group Navigate, and the other interface work described below.
 
 ## What's new in this version
 
@@ -148,11 +205,11 @@ The interface now has quiet **click, confirm and cancel** sounds. The click is t
 
 ### Windows installer
 
-This fork includes the **source** for a Windows installer (`installer/`). It installs only the remake. It first looks for an installed copy of Ascendancy, and can also use a CD or a disc image (`.iso`, `.bin`/`.cue`, `.img` or `.mdf`). The three game archives are copied into the remake's own folder, so you do not need the disc after setup. The original game data is never bundled in the installer. Built installer binaries are not kept in this repository; see `installer/README.md` if you want to build one.
+The prebuilt **AIscendancy-Setup.exe** is on the [Releases](https://github.com/Greybeardyt/aiscendancy/releases) page (see Getting started above). This repository keeps the installer **source** in `installer/` and a rebuild script, `installer/build.sh`. It installs only the remake, plus the HD portraits and intro voice-over from this repository. It first looks for an installed copy of Ascendancy, and can also use a CD or a disc image (`.iso`, `.bin`/`.cue`, `.img` or `.mdf`). From a disc or image, the three game archives are copied into the remake's own folder, so you do not need the disc after setup. The original game data is never bundled in the installer or the GitHub release.
 
 ## Build and run on Linux
 
-You need [Go](https://go.dev/dl/) 1.24 or later, a C compiler and the
+For the short version, see [Getting started](#or-build-from-source). You need [Go](https://go.dev/dl/) 1.24 or later, a C compiler and the
 development headers Ebiten links against. On Debian or Ubuntu:
 
 ```bash
@@ -189,7 +246,7 @@ take precedence over the file.
 
 ## Build and run on Windows
 
-Ebiten needs no C compiler on Windows. Install Go 1.24 or later, then run
+Most players should use the [installer on Releases](https://github.com/Greybeardyt/aiscendancy/releases). To build from source, Ebiten needs no C compiler on Windows. Install Go 1.24 or later, then run
 in a terminal from the repository:
 
 ```bat

@@ -21,10 +21,10 @@ SetCompressor /SOLID lzma
 ShowInstDetails show
 
 !define APP_NAME "AIscendancy"
-!define APP_VERSION "2026.11.27"
+!define APP_VERSION "2026.12.05"
 !define APP_REG "Software\Microsoft\Windows\CurrentVersion\Uninstall\AIscendancy"
 
-VIProductVersion "2026.11.27.1"
+VIProductVersion "2026.12.5.0"
 VIAddVersionKey "ProductName" "AIscendancy"
 VIAddVersionKey "FileDescription" "AIscendancy installer"
 VIAddVersionKey "FileVersion" "${APP_VERSION}"
@@ -33,6 +33,9 @@ VIAddVersionKey "LegalCopyright" "Remake: MIT licence (Mathieu CUNY). Original g
 
 ; extract-cobs is used during setup only, never installed.
 ReserveFile "extract-cobs.exe"
+
+!define MUI_ICON "..\cmd\aiscendancy\icon\aiscendancy.ico"
+!define MUI_UNICON "..\cmd\aiscendancy\icon\aiscendancy.ico"
 
 !define MUI_ABORTWARNING
 !define MUI_WELCOMEPAGE_TITLE "Welcome to AIscendancy"
@@ -449,11 +452,15 @@ Section "AIscendancy" SecMain
   File "payload\LICENSE.txt"
   File "payload\README.txt"
   File "payload\README-upstream.md"
-  ; Optional: only packed if the builder places a file there.
-  ; This repository does not include voice-over audio.
+  ; Voice-over and HD portraits live in this repository; pack them when present.
   !if /FileExists "payload\voiceover\intro_vo.ogg"
     SetOutPath $INSTDIR\voiceover
     File "payload\voiceover\intro_vo.ogg"
+    SetOutPath $INSTDIR
+  !endif
+  !if /FileExists "payload\hd\portraits\Arbryls.png"
+    SetOutPath $INSTDIR
+    File /r "payload\hd"
     SetOutPath $INSTDIR
   !endif
 
@@ -510,6 +517,7 @@ Section "Uninstall"
   Delete "$INSTDIR\README-upstream.md"
   Delete "$INSTDIR\voiceover\intro_vo.ogg"
   RMDir "$INSTDIR\voiceover"
+  RMDir /r "$INSTDIR\hd"
   RMDir /r "$INSTDIR\gamedata"
   Delete "$INSTDIR\Uninstall.exe"
   RMDir "$INSTDIR"
